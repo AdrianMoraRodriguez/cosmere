@@ -1,12 +1,12 @@
 [
   {
     "id": "archivo",
-    "icon": "/content/images/question.png",
+    "icon": "/content/images/archivo.jpg",
     "enabled": true
   },
   {
     "id": "mistborn",
     "icon": "/content/images/mistborn.png",
-    "enabled": false
+    "enabled": true
   }
 ]
