@@ -1,11 +1,13 @@
 [
   {
     "id": "archivo",
+    "name": "Caminapiedras",
     "icon": "/content/images/archivo.jpg",
     "enabled": true
   },
   {
     "id": "mistborn",
+    "name": "Legado",
     "icon": "/content/images/mistborn.png",
     "enabled": true
   }
