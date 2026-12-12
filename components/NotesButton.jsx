@@ -4,7 +4,7 @@ export default function NotesButton({ onClick }) {
       onClick={onClick}
       title="Mis notas de campaña"
       style={{
-        position:'fixed', right:'28px', bottom:'160px', zIndex:30,
+        position:'fixed', right:'28px', bottom:'96px', zIndex:30,
         background:'linear-gradient(135deg,#064e3b,#065f46)',
         border:'1px solid rgba(255,255,255,0.1)',
         borderRadius:'50%', width:'52px', height:'52px',

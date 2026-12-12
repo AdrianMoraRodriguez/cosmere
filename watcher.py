@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Vigilante de archivos para la Wiki del Cosmere
-Detecta cambios en archivos Markdown y regenera automáticamente
+Detecta cambios en archivos Markdown y los sincroniza con la wiki (sync_obsidian.py)
 Solo ejecuta después de 10 segundos sin cambios
 """
 
@@ -90,12 +90,12 @@ class WikiUpdateHandler(FileSystemEventHandler):
     
     def regenerate_wiki(self):
         """Ejecuta el script de actualización"""
-        print("\n🔄 Ejecutando updater.py...")
+        print("\n🔄 Ejecutando sync_obsidian.py...")
         
         try:
-            # Ejecutar updater.py
+            # Ejecutar la sincronización con la wiki
             result = subprocess.run(
-                ['python3', 'updater.py'],
+                ['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sync_obsidian.py')],
                 capture_output=True,
                 text=True,
                 check=True
@@ -104,7 +104,7 @@ class WikiUpdateHandler(FileSystemEventHandler):
             # Mostrar solo las líneas importantes del output
             lines = result.stdout.strip().split('\n')
             for line in lines:
-                if '✅' in line or '📄' in line or 'Procesados' in line:
+                if any(icon in line for icon in ('✅', '✨', '📝', '⚠️', '❌', '🖼️', '👻', '❓', '·', '🎯')):
                     print(line)
             
             print("=" * 60)
@@ -112,7 +112,8 @@ class WikiUpdateHandler(FileSystemEventHandler):
             print("=" * 60 + "\n")
             
         except subprocess.CalledProcessError as e:
-            print(f"\n❌ Error al regenerar wiki:")
+            print(f"\n❌ Error al sincronizar:")
+            print(e.stdout)
             print(e.stderr)
             print("=" * 60 + "\n")
         except Exception as e:
@@ -121,7 +122,8 @@ class WikiUpdateHandler(FileSystemEventHandler):
 
 def main():
     # Configuración de rutas
-    WATCH_PATH = "/Users/adrian/Documents/Obsidian Vault/Repo/Archivo"
+    # Toda la carpeta Repo: así se sincronizan todas las campañas.
+    WATCH_PATH = "/Users/adrian/Documents/Obsidian Vault/Repo"
     IDLE_SECONDS = 10
     
     print("=" * 60)

@@ -1,0 +1,21 @@
+{
+  "_instrucciones": "Copia este archivo como scripts/users.config.json (está en .gitignore) y ajusta campañas y miembros. role: 'dm' o 'player'. Las campañas archivo y mistborn ya las crea la migración SQL; aquí solo se actualiza quién las creó.",
+  "campaigns": [
+    { "id": "archivo", "name": "Caminapiedras", "icon_url": "/content/images/archivo.jpg", "created_by": "Adri" },
+    { "id": "mistborn", "name": "Legado", "icon_url": "/content/images/mistborn.png", "created_by": "Adri" }
+  ],
+  "users": [
+    { "username": "Adri", "memberships": { "archivo": "dm", "mistborn": "dm" } },
+    { "username": "Salva", "memberships": { "archivo": "player" } },
+    { "username": "Aitor", "memberships": { "archivo": "player" } },
+    { "username": "Nico", "memberships": { "archivo": "player" } },
+    { "username": "Dani", "memberships": { "archivo": "player" } },
+    { "username": "JJ", "memberships": { "archivo": "player" } },
+    { "username": "Iker", "memberships": { "archivo": "player" } },
+    { "username": "Jose", "memberships": { "archivo": "player" } },
+    { "username": "Daniela", "memberships": { "archivo": "player" } },
+    { "username": "Val", "memberships": { "archivo": "player" } },
+    { "username": "Sala", "memberships": { "archivo": "player" } },
+    { "username": "Manu", "memberships": { "archivo": "player" } }
+  ]
+}

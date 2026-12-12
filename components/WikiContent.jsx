@@ -1,34 +1,81 @@
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import Link from 'next/link';
-import { useState } from 'react';
+import {
+  MD_IMAGE_RE, WIKI_IMAGE_RE, campaignBase, imageBaseName, imageUrl, wikiHref,
+} from '../lib/wiki';
 
-// Extract the first image URL from a page's markdown content
-function extractFirstImage(page, userRole) {
-  const content = userRole === 'admin' ? page?.content_admin : page?.content_player;
-  if (!content) return null;
-  const match = content.match(/!\[.*?\]\(\/([^)]+)\)/);
-  const campaign = typeof window !== 'undefined' ? localStorage.getItem('currentCampaign') || 'archivo' : 'archivo';
-  return match ? `/content/${campaign}/public/${match[1]}` : null;
+// ─── Lista blanca de HTML ─────────────────────────────────────────────────────
+// El contenido lo escribe el DM de cada campaña y lo ven sus jugadores, y
+// cualquiera puede crear una campaña: se quita todo lo que pueda ejecutar
+// código (scripts, onclick, iframes, javascript:…). Se permiten estilos en
+// línea para colores, tamaños y alineación.
+const sanitizeSchema = {
+  ...defaultSchema,
+  tagNames: [
+    ...defaultSchema.tagNames,
+    'dm-section', 'index-link', 'mark', 'u', 'center', 'div', 'span', 'font', 'details', 'summary',
+  ],
+  attributes: {
+    ...defaultSchema.attributes,
+    '*': [...(defaultSchema.attributes['*'] || []), 'style'],
+    div: [...(defaultSchema.attributes.div || []), 'className', 'align'],
+    span: [...(defaultSchema.attributes.span || []), 'className'],
+    p: [...(defaultSchema.attributes.p || []), 'align'],
+    font: ['color', 'size'],
+    img: [...(defaultSchema.attributes.img || []), 'width', 'height', 'loading', 'title'],
+    'index-link': ['href', 'spoilers', 'private'],
+  },
+};
+
+// ─── Callouts de Obsidian: > [!info] Título ──────────────────────────────────
+const CALLOUT_ICONS = {
+  note: '📝', info: 'ℹ️', tip: '💡', hint: '💡', important: '❗', success: '✅', check: '✅', done: '✅',
+  question: '❓', help: '❓', faq: '❓', warning: '⚠️', caution: '⚠️', attention: '⚠️', danger: '🛑',
+  error: '🛑', failure: '❌', fail: '❌', missing: '❌', bug: '🐛', example: '📋', quote: '💬', cite: '💬',
+  abstract: '📄', summary: '📄', tldr: '📄', todo: '☑️', dm: '🔒',
+};
+
+function escapeHtml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// Decode a wiki href like "/wiki/A/B%20C" → slug "A/B C"
-function hrefToSlug(href) {
-  if (!href) return '';
-  return href
-    .replace(/^\/wiki\//, '')
-    .split('/')
-    .map(s => { try { return decodeURIComponent(s); } catch { return s; } })
-    .join('/');
+function transformCallouts(text) {
+  const lines = text.split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^>\s*\[!([a-zA-Z-]+)\][+-]?\s*(.*)$/);
+    if (!m) { out.push(lines[i]); continue; }
+    const type = m[1].toLowerCase();
+    const title = m[2].trim() || type.charAt(0).toUpperCase() + type.slice(1);
+    const body = [];
+    while (i + 1 < lines.length && /^>/.test(lines[i + 1])) {
+      body.push(lines[i + 1].replace(/^>\s?/, ''));
+      i++;
+    }
+    out.push(
+      '',
+      `<div class="callout callout-${escapeHtml(type)}">`,
+      `<div class="callout-title">${CALLOUT_ICONS[type] || '📌'} ${escapeHtml(title)}</div>`,
+      '',
+      ...body,
+      '',
+      '</div>',
+      ''
+    );
+  }
+  return out.join('\n');
 }
 
-// Convertir tabla Markdown a tarjetas HTML
+// ─── Tablas Markdown → tarjetas ──────────────────────────────────────────────
 function markdownTableToCards(content) {
   const tableRegex = /\|(.+)\n\|[-:\s|]+\n((?:\|.+\n?)*)/g;
-  
+
   return content.replace(tableRegex, (match, headerLine, bodyLines) => {
     const headers = headerLine.split('|').map(h => h.trim()).filter(h => h);
-    const rows = bodyLines.trim().split('\n').map(row => 
+    const rows = bodyLines.trim().split('\n').map(row =>
       row.split('|').map(cell => cell.trim()).filter(cell => cell)
     );
 
@@ -46,8 +93,28 @@ function markdownTableToCards(content) {
   });
 }
 
-// Photo card shared between photo-grid pages
-function PhotoCard({ href, children, imageUrl, spoilers, isPrivate }) {
+// ─── Imágenes: ![[img.png|300]] y ![alt](img.png) → API de la campaña ────────
+function transformImages(content, campaignId) {
+  const imgTag = (name, alt, size) => {
+    let attrs = '';
+    const dims = String(size || '').match(/^(\d+)(?:x(\d+))?$/);
+    if (dims) attrs = ` width="${dims[1]}"${dims[2] ? ` height="${dims[2]}"` : ''}`;
+    const style = dims
+      ? 'max-width:100%;height:auto;border-radius:8px;margin:12px 0;border:1px solid var(--border-card);'
+      : 'max-width:100%;height:auto;border-radius:8px;margin:24px 0;border:1px solid var(--border-card);';
+    return `\n\n<img src="${imageUrl(campaignId, name)}" alt="${escapeHtml(alt || '')}"${attrs} loading="lazy" style="${style}" />\n\n`;
+  };
+
+  return content
+    .replace(WIKI_IMAGE_RE, (_m, ref, size) => imgTag(imageBaseName(ref), '', size))
+    .replace(MD_IMAGE_RE, (m, alt, ref) => {
+      if (/^(https?:)?\/\//i.test(ref) || /^data:/i.test(ref)) return m;
+      return imgTag(imageBaseName(ref), alt);
+    });
+}
+
+// ─── Tarjeta de foto para las páginas índice de personajes ───────────────────
+function PhotoCard({ href, children, imageUrl: src, spoilers, isPrivate }) {
   return (
     <Link href={href} style={{ textDecoration: 'none', display: 'block' }}>
       <div
@@ -69,26 +136,17 @@ function PhotoCard({ href, children, imageUrl, spoilers, isPrivate }) {
           e.currentTarget.style.transform = 'translateY(0)';
         }}
       >
-        {imageUrl ? (
+        {src ? (
           <img
-            src={imageUrl}
+            src={src}
             alt={String(children)}
-            style={{
-              width: '100%',
-              height: '190px',
-              objectFit: 'cover',
-              objectPosition: 'top center',
-              display: 'block',
-            }}
+            loading="lazy"
+            style={{ width: '100%', height: '190px', objectFit: 'cover', objectPosition: 'top center', display: 'block' }}
           />
         ) : (
           <div style={{
-            width: '100%',
-            height: '190px',
-            background: 'linear-gradient(135deg, var(--bg-card) 0%, var(--bg-card) 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            width: '100%', height: '190px', background: 'var(--bg-card)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <svg width="48" height="48" fill="none" viewBox="0 0 24 24" stroke="var(--accent-dim)" strokeWidth="1">
               <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -119,140 +177,133 @@ function PhotoCard({ href, children, imageUrl, spoilers, isPrivate }) {
   );
 }
 
-export default function WikiContent({ content, allPages, user, currentPage, campaign= 'archivo' }) {
+// Busca la página a la que apunta un [[enlace]]: por título, ruta completa o
+// último tramo de la ruta (como Obsidian).
+export function resolveWikiLink(pages, target) {
+  const t = target.trim().toLowerCase();
+  let page = pages.find(p =>
+    p.title.toLowerCase() === t ||
+    p.slug.toLowerCase() === t ||
+    p.slug.split('/').at(-1).toLowerCase() === t
+  );
+  if (!page) {
+    const re = new RegExp(`(^|/)${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|$)`, 'i');
+    page = pages.find(p => re.test(p.slug));
+  }
+  return page || null;
+}
+
+// ─── Componente ──────────────────────────────────────────────────────────────
+// content ya llega filtrado por el servidor: un jugador nunca recibe las
+// secciones DM. `pages` son solo las páginas que el usuario puede ver, así
+// que los enlaces a páginas ocultas desaparecen solos.
+export default function WikiContent({ content, pages, campaignId, role, currentPage }) {
   if (!content) {
     return <div style={{ padding: '16px', color: 'var(--text-4)' }}>No hay contenido disponible</div>;
   }
-  if (!allPages || !Array.isArray(allPages)) {
-    return <div style={{ padding: '16px', color: 'var(--text-4)' }}>Error cargando páginas</div>;
-  }
-
+  const allPages = Array.isArray(pages) ? pages : [];
   const isIndexOrSubindex = currentPage?.is_index || currentPage?.is_subindex;
+  const base = campaignBase(campaignId);
 
-  // ── Step 1: Convertir tablas Markdown a tarjetas ────────────────────────────
-  let processedContent = markdownTableToCards(content);
+  // 1. Callouts y tablas
+  let processed = transformCallouts(content);
+  processed = markdownTableToCards(processed);
 
-  // ── Step 2: images ──────────────────────────────────────────────────────────
-  processedContent = processedContent.replace(
-    /!\[(.*?)\]\(\/([^)]+)\)/g,
-    (_match, alt, imagePath) => {
-      const fullPath = `/content/${campaign}/public/${imagePath}`;
-      return `\n\n<img src="${fullPath}" alt="${alt}" style="max-width:100%;height:auto;border-radius:8px;margin:24px 0;border:1px solid var(--border-card);" />\n\n`;
-    }
-  );
+  // 2. Imágenes
+  processed = transformImages(processed, campaignId);
 
-    // ── Step 3: internal [[links]] ──────────────────────────────────────────────
+  // 3. ==resaltado==
+  processed = processed.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
+
+  // 4. [[enlaces internos]] (y ![[nota]] incrustada, que se muestra como enlace)
   const resolvedIndexTargets = [];
-
-  processedContent = processedContent.replace(
-    /\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g,
+  processed = processed.replace(
+    /!?\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g,
     (match, target, anchor, alias) => {
-      const text = alias || target;
-
-      let targetPage = allPages.find(p => {
-        if (p.title.toLowerCase() === target.toLowerCase()) return true;
-        if (p.slug.toLowerCase() === target.toLowerCase()) return true;
-        const lastPart = p.slug.split('/').at(-1);
-        return lastPart?.toLowerCase() === target.toLowerCase();
-      });
-
-      if (!targetPage) {
-        targetPage = allPages.find(p => {
-          const re = new RegExp(
-            `(^|/)${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|$)`, 'i'
-          );
-          return re.test(p.slug);
-        });
-      }
-
+      const text = (alias || target).trim();
+      const targetPage = resolveWikiLink(allPages, target);
+      // La página no existe o no la puedes ver: el enlace desaparece (igual que
+      // antes), para no revelar en un índice el nombre de algo oculto.
       if (!targetPage) return '';
-
-      const canAccess =
-        user?.role === 'admin' ||
-        targetPage.visibility === 'public' ||
-        targetPage.allowed_users?.includes(user?.username);
-
-      if (!canAccess) return '';
-
-      const encodedSlug = targetPage.slug.split('/').map(encodeURIComponent).join('/');
-      const anchorPart = anchor ? `#${encodeURIComponent(anchor)}` : '';
+      const href = `${wikiHref(campaignId, targetPage.slug)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`;
 
       if (isIndexOrSubindex) {
         resolvedIndexTargets.push(targetPage);
-        // Usar <index-link> para que se renderice correctamente
-        return `<index-link href="/wiki/${encodedSlug}${anchorPart}" spoilers="${targetPage.spoilers || false}" private="${targetPage.visibility === 'private'}">${text}</index-link>`;
+        return `<index-link href="${escapeHtml(href)}" spoilers="${Boolean(targetPage.spoilers)}" private="${targetPage.visibility !== 'all'}">${escapeHtml(text)}</index-link>`;
       }
-
-      // Links normales no en índice
-      return `[${text}](/wiki/${encodedSlug}${anchorPart})`;
+      return `[${text.replace(/[[\]]/g, '')}](<${href}>)`;
     }
   );
 
-  // ── Step 4: dm-section block spacing ───────────────────────────────────────
-  processedContent = processedContent
+  // 5. Separación de las secciones DM para que su interior se lea como markdown
+  processed = processed
     .replace(/<dm-section>/g, '\n\n<dm-section>\n\n')
     .replace(/<\/dm-section>/g, '\n\n</dm-section>\n\n');
 
-  // ── Step 5: auto-detect photo-grid ─────────────────────────────────────────
-  // Use photo-grid if this is an index/subindex page AND at least one linked
-  // subpage has an image in its content (i.e. it's a character/entity page).
-  const isPhotoGridPage = isIndexOrSubindex &&
-    resolvedIndexTargets.some(p => extractFirstImage(p, user?.role) !== null);
-
+  // 6. Cuadrícula de fotos si es un índice y alguna página enlazada tiene imagen
+  const isPhotoGridPage = isIndexOrSubindex && resolvedIndexTargets.some(p => p.image);
   if (isPhotoGridPage) {
     const SLOT = '\n%%PHOTO_GRID%%\n';
     const collected = [];
     let slotPlaced = false;
-
-    // Replace each index-link: first becomes a slot marker, rest are removed
-    processedContent = processedContent.replace(
-      /<index-link\b[^>]*>[^<]*<\/index-link>/g,
-      match => {
-        collected.push(match);
-        if (!slotPlaced) { slotPlaced = true; return SLOT; }
-        return '';
-      }
-    );
-
-    // Swap marker for a single unified grid (auto-fill fills the available width)
+    processed = processed.replace(/<index-link\b[^>]*>[^<]*<\/index-link>/g, m => {
+      collected.push(m);
+      if (!slotPlaced) { slotPlaced = true; return SLOT; }
+      return '';
+    });
     if (collected.length > 0) {
-      const gridStyle = [
-        'display:grid',
-        'grid-template-columns:repeat(auto-fill,minmax(155px,1fr))',
-        'gap:14px',
-        'margin:24px 0',
-      ].join(';');
-      const grid = `<div style="${gridStyle}">\n${collected.join('\n')}\n</div>`;
-      processedContent = processedContent.replace(SLOT, grid);
+      const gridStyle = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px;margin:24px 0';
+      processed = processed.replace(SLOT, `<div style="${gridStyle}">\n${collected.join('\n')}\n</div>`);
     }
   }
 
-  // ── Render ──────────────────────────────────────────────────────────────────
-  return (
-    <div className="prose prose-invert prose-lg max-w-none">
-      <style>{`
-        .card-item {
-          background: var(--bg-card);
-          border: 1px solid var(--border-card);
-          border-radius: 8px;
-          padding: 16px;
-          margin: 12px 0;
-          transition: all 0.2s ease;
-        }
+  const pageBySlug = new Map(allPages.map(p => [p.slug, p]));
+  const slugFromHref = href => {
+    const prefix = `${base}/wiki/`;
+    if (!href?.startsWith(prefix)) return '';
+    return href.slice(prefix.length).split('#')[0].split('/')
+      .map(s => { try { return decodeURIComponent(s); } catch { return s; } })
+      .join('/');
+  };
 
-        .card-item:hover {
-          border-color: var(--accent-dim);
+  return (
+    <div className="prose prose-invert prose-lg max-w-none wiki-content">
+      <style>{`
+        .wiki-content .card-item { transition: all 0.2s ease; }
+        .wiki-content .card-item:hover {
+          border-color: var(--accent-dim) !important;
           transform: translateY(-2px);
           box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
         }
+        .wiki-content mark { background: rgba(250, 204, 21, 0.35); color: inherit; padding: 0 2px; border-radius: 3px; }
+        .wiki-content .callout {
+          border-left: 3px solid var(--callout-color, #60a5fa);
+          background: color-mix(in srgb, var(--callout-color, #60a5fa) 12%, transparent);
+          border-radius: 0 8px 8px 0; padding: 12px 18px; margin: 18px 0;
+        }
+        .wiki-content .callout-title { font-weight: 700; color: var(--callout-color, #60a5fa); margin-bottom: 4px; }
+        .wiki-content .callout > :last-child { margin-bottom: 0; }
+        .wiki-content .callout-tip, .wiki-content .callout-hint, .wiki-content .callout-success,
+        .wiki-content .callout-check, .wiki-content .callout-done { --callout-color: #4ade80; }
+        .wiki-content .callout-warning, .wiki-content .callout-caution, .wiki-content .callout-attention,
+        .wiki-content .callout-question, .wiki-content .callout-help, .wiki-content .callout-faq { --callout-color: #fbbf24; }
+        .wiki-content .callout-danger, .wiki-content .callout-error, .wiki-content .callout-failure,
+        .wiki-content .callout-fail, .wiki-content .callout-bug, .wiki-content .callout-missing { --callout-color: #f87171; }
+        .wiki-content .callout-example, .wiki-content .callout-dm { --callout-color: #c084fc; }
+        .wiki-content .callout-quote, .wiki-content .callout-cite { --callout-color: #a1a1aa; }
+        .wiki-content .callout-abstract, .wiki-content .callout-summary, .wiki-content .callout-tldr,
+        .wiki-content .callout-todo { --callout-color: #22d3ee; }
+        .wiki-content input[type="checkbox"] { margin-right: 6px; accent-color: var(--accent); }
+        .wiki-content li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.2em; }
       `}</style>
 
       <ReactMarkdown
-        rehypePlugins={[rehypeRaw]}
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema]]}
         components={{
-          // DM-only section
+          // Sección solo para el DM (a los jugadores ya ni les llega)
           'dm-section': ({ children }) => {
-            if (user?.role !== 'admin') return null;
+            if (role !== 'dm') return null;
             return (
               <div style={{
                 background: 'rgba(127,29,29,0.15)',
@@ -272,27 +323,16 @@ export default function WikiContent({ content, allPages, user, currentPage, camp
             );
           },
 
-          // Index / character link
+          // Enlace de página índice (botón o tarjeta con foto)
           'index-link': ({ href, children, spoilers, private: isPrivate }) => {
-
-            // ── Photo card (when grid is active) ───────────────────────────
             if (isPhotoGridPage) {
-              const slug = hrefToSlug(href);
-              const linkedPage = allPages.find(p => p.slug === slug);
-              const imageUrl = extractFirstImage(linkedPage, user?.role);
+              const linked = pageBySlug.get(slugFromHref(href));
               return (
-                <PhotoCard
-                  href={href}
-                  imageUrl={imageUrl}
-                  spoilers={spoilers === 'true'}
-                  isPrivate={isPrivate === 'true'}
-                >
+                <PhotoCard href={href} imageUrl={linked?.image} spoilers={spoilers === 'true'} isPrivate={isPrivate === 'true'}>
                   {children}
                 </PhotoCard>
               );
             }
-
-            // ── Regular index link ──────────────────────────────────────────
             return (
               <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0' }}>
                 <Link href={href} style={{
@@ -327,9 +367,8 @@ export default function WikiContent({ content, allPages, user, currentPage, camp
             );
           },
 
-          // Normal links
           a: ({ href, children }) => {
-            if (href?.startsWith('/wiki/')) {
+            if (href?.startsWith('/')) {
               return (
                 <Link href={href} style={{ color: 'var(--accent-2)', textDecoration: 'underline', textDecorationColor: 'rgba(77,143,214,0.4)' }}>
                   {children}
@@ -344,7 +383,7 @@ export default function WikiContent({ content, allPages, user, currentPage, camp
           },
         }}
       >
-        {processedContent}
+        {processed}
       </ReactMarkdown>
     </div>
   );

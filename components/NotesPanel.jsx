@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { supabase } from '../lib/supabase';
+import { api } from '../lib/client';
 
 const S = {
   overlay: { position:'fixed', inset:0, background:'rgba(0,0,0,0.7)', backdropFilter:'blur(4px)', zIndex:60 },
@@ -64,7 +64,7 @@ const previewStyles = `
   .notes-preview a { color: var(--accent-2); text-decoration: underline; }
 `;
 
-export default function NotesPanel({ username, isOpen, onClose }) {
+export default function NotesPanel({ campaignId, isOpen, onClose }) {
   const [notes, setNotes] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState(null);
@@ -72,26 +72,28 @@ export default function NotesPanel({ username, isOpen, onClose }) {
   const [isLoading, setIsLoading] = useState(false);
   const [tab, setTab] = useState('edit');
 
-  useEffect(() => { if (isOpen && username) loadNotes(); }, [isOpen, username]);
+  useEffect(() => { if (isOpen && campaignId) loadNotes(); }, [isOpen, campaignId]);
+
+  const notesUrl = `/api/campaigns/${encodeURIComponent(campaignId)}/notes`;
 
   const loadNotes = async () => {
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.from('campaign_notes').select('content, updated_at')
-        .eq('page_slug', 'general_notes').eq('username', username).single();
-      if (error && error.code !== 'PGRST116') { console.error(error); return; }
-      if (data) { setNotes(data.content || ''); setLastSaved(new Date(data.updated_at)); }
+      const data = await api(notesUrl);
+      setNotes(data.content || '');
+      setLastSaved(data.updatedAt ? new Date(data.updatedAt) : null);
+    } catch (err) {
+      console.error('Error cargando notas:', err);
     } finally { setIsLoading(false); }
   };
 
   const saveNotes = async (content) => {
     setIsSaving(true);
     try {
-      const { error } = await supabase.from('campaign_notes').upsert(
-        { page_slug: 'general_notes', username, content, updated_at: new Date().toISOString() },
-        { onConflict: 'page_slug,username' }
-      );
-      if (!error) setLastSaved(new Date());
+      await api(notesUrl, { method: 'PUT', body: { content } });
+      setLastSaved(new Date());
+    } catch (err) {
+      console.error('Error guardando notas:', err);
     } finally { setIsSaving(false); }
   };
 

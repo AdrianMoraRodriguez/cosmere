@@ -1,5 +1,5 @@
 export default function MessageButton({ onClick, unreadCount = 0, isDM = false }) {
-  const bottom = isDM ? '32px' : '96px';
+  const bottom = '32px';
   const bg = isDM
     ? 'linear-gradient(135deg,#4c1d95,#6d28d9)'
     : 'linear-gradient(135deg,#1e3a8a,#2563eb)';

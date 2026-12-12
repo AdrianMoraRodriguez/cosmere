@@ -1,197 +1,160 @@
-import { supabase } from '../../../lib/supabase';
+import { db, check, findUserByName } from '../../../lib/api';
+import { escapeHtml, notifyNewMessage, sendTelegramMessage } from '../../../lib/telegram';
 
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_API_URL = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}`;
-const DM_TELEGRAM_ID = process.env.DM_TELEGRAM_ID;
+// Bot de Telegram.
+//   /vincular CODIGO   → enlaza tu cuenta (el código se saca en la web: Campañas → Telegram)
+//   /reply_Usuario     → (en la línea siguiente, el texto) responde a ese usuario
+//   texto normal       → responde a la última persona que te escribió
+//
+// Seguridad: si TELEGRAM_WEBHOOK_SECRET está configurado, solo se aceptan
+// peticiones que traigan ese secreto (Telegram lo manda en una cabecera si
+// se configuró el webhook con secret_token).
 
-async function sendTelegramMessage(chatId, text) {
-  try {
-    const response = await fetch(`${TELEGRAM_API_URL}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: text,
-        parse_mode: 'HTML'
-      })
-    });
-    
-    return await response.json();
-  } catch (err) {
-    console.error('Error sending Telegram message:', err);
+const HELP = [
+  '👑 <b>Bot de la Wiki</b>',
+  '',
+  '<b>Vincular tu cuenta</b>',
+  'En la web: Campañas → Telegram → Generar código. Luego aquí:',
+  '/vincular TU_CODIGO',
+  '',
+  '<b>Responder mensajes</b>',
+  '• Escribe aquí y se manda a la última persona que te escribió.',
+  '• O elige a quién: /reply_Usuario y en la línea siguiente tu mensaje.',
+  '',
+  '/desvincular — deja de recibir mensajes aquí',
+].join('\n');
+
+async function linkedUsername(telegramId) {
+  const row = check(
+    await db().from('telegram_users').select('username').eq('telegram_id', telegramId).maybeSingle()
+  );
+  return row?.username || null;
+}
+
+// Guarda el mensaje y avisa al destinatario. Comprueba que ambos siguen en la campaña.
+async function deliver({ campaignId, sender, recipient, text }) {
+  const members = check(
+    await db().from('campaign_members').select('username')
+      .eq('campaign_id', campaignId).in('username', [sender, recipient])
+  );
+  if (members.length < 2) return 'Ya no compartís esa campaña.';
+
+  check(
+    await db().from('dm_messages').insert({
+      campaign_id: campaignId, sender_username: sender, recipient_username: recipient, message: text,
+    })
+  );
+  const campaign = check(await db().from('campaigns').select('name').eq('id', campaignId).single());
+  await notifyNewMessage({ campaignName: campaign.name, sender, recipient, message: text });
+  return null;
+}
+
+async function handleText(chatId, telegramId, text) {
+  const trimmed = text.trim();
+
+  if (trimmed === '/start' || trimmed === '/help') {
+    return sendTelegramMessage(chatId, HELP);
   }
+
+  const linkMatch = trimmed.match(/^\/(?:vincular|register)(?:@\w+)?\s+(\S+)/i);
+  if (linkMatch) {
+    const code = check(
+      await db().from('telegram_link_codes').select('username, expires_at').eq('code', linkMatch[1]).maybeSingle()
+    );
+    if (!code || new Date(code.expires_at) < new Date()) {
+      return sendTelegramMessage(chatId, '❌ Código no válido o caducado. Genera uno nuevo en la web.');
+    }
+    // Un chat solo puede estar vinculado a una cuenta, y una cuenta a un chat.
+    check(await db().from('telegram_users').delete().eq('telegram_id', telegramId));
+    check(await db().from('telegram_users').upsert({ username: code.username, telegram_id: telegramId }, { onConflict: 'username' }));
+    check(await db().from('telegram_link_codes').delete().eq('code', linkMatch[1]));
+    return sendTelegramMessage(chatId, `✅ Vinculado como <b>${escapeHtml(code.username)}</b>. Te avisaré aquí de los mensajes nuevos.`);
+  }
+
+  const me = await linkedUsername(telegramId);
+  if (!me) {
+    return sendTelegramMessage(chatId, '⚠️ Este chat no está vinculado a ninguna cuenta.\n\n' + HELP);
+  }
+
+  if (/^\/desvincular\b/i.test(trimmed)) {
+    check(await db().from('telegram_users').delete().eq('telegram_id', telegramId));
+    return sendTelegramMessage(chatId, '👋 Desvinculado. Ya no recibirás mensajes aquí.');
+  }
+
+  // /reply_Usuario\nmensaje
+  const replyMatch = trimmed.match(/^\/reply_([^\s@]+)(?:@\w+)?\s*([\s\S]*)$/i);
+  if (replyMatch) {
+    const found = await findUserByName(replyMatch[1]);
+    const target = found?.username || replyMatch[1];
+    const body = replyMatch[2].trim();
+    if (!body) {
+      return sendTelegramMessage(chatId, '⚠️ Formato:\n/reply_Usuario\nTu mensaje');
+    }
+    if (target === me) {
+      return sendTelegramMessage(chatId, '⚠️ No puedes responderte a ti mismo.');
+    }
+    const last = check(
+      await db()
+        .from('dm_messages')
+        .select('campaign_id')
+        .in('sender_username', [me, target])
+        .in('recipient_username', [me, target])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    );
+    if (!last) {
+      return sendTelegramMessage(chatId, `⚠️ No tienes ninguna conversación con ${escapeHtml(target)}. Escríbele primero desde la web.`);
+    }
+    const error = await deliver({ campaignId: last.campaign_id, sender: me, recipient: target, text: body });
+    return sendTelegramMessage(chatId, error ? `❌ ${escapeHtml(error)}` : `✅ Enviado a ${escapeHtml(target)}`);
+  }
+
+  if (trimmed.startsWith('/')) {
+    return sendTelegramMessage(chatId, '🤔 No conozco ese comando.\n\n' + HELP);
+  }
+
+  // Texto normal → a quien te escribió por última vez.
+  const lastReceived = check(
+    await db()
+      .from('dm_messages')
+      .select('campaign_id, sender_username')
+      .eq('recipient_username', me)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+  );
+  if (!lastReceived) {
+    return sendTelegramMessage(chatId, '⚠️ Nadie te ha escrito todavía. Usa /reply_Usuario o escribe desde la web.');
+  }
+  const error = await deliver({
+    campaignId: lastReceived.campaign_id, sender: me, recipient: lastReceived.sender_username, text: trimmed,
+  });
+  return sendTelegramMessage(
+    chatId,
+    error ? `❌ ${escapeHtml(error)}` : `✅ Enviado a ${escapeHtml(lastReceived.sender_username)}`
+  );
 }
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ message: 'Método no permitido' });
+  }
+
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (secret && req.headers['x-telegram-bot-api-secret-token'] !== secret) {
+    return res.status(401).json({ ok: false });
   }
 
   try {
-    const update = req.body;
-    console.log('Update recibido:', update.message?.text || 'no text');
-
-    if (!update.message || !update.message.text) {
-      return res.status(200).json({ ok: true });
+    const msg = req.body?.message;
+    if (msg?.text && msg.chat?.id && msg.from?.id) {
+      await handleText(msg.chat.id, msg.from.id, msg.text);
     }
-
-    const { chat, from, text } = update.message;
-    const chatId = chat.id;
-    const userId = from.id;
-
-    // ============ COMANDOS DEL DM ============
-    if (userId.toString() === DM_TELEGRAM_ID) {
-      // /reply_username
-      if (text.startsWith('/reply_')) {
-        const parts = text.split('\n');
-        const firstLine = parts[0];
-        const responseText = parts.slice(1).join('\n').trim();
-        const playerUsername = firstLine.replace('/reply_', '').trim();
-
-        if (!responseText) {
-          await sendTelegramMessage(
-            chatId,
-            '⚠️ Formato incorrecto.\n\nUsa:\n/reply_NombreUsuario\nTu mensaje aquí'
-          );
-          return res.status(200).json({ ok: true });
-        }
-
-        try {
-          const { error } = await supabase
-            .from('dm_messages')
-            .insert([{
-              sender_username: 'DM',
-              recipient_username: playerUsername,
-              message: responseText
-            }]);
-
-          if (error) {
-            await sendTelegramMessage(chatId, `❌ Error: ${error.message}`);
-            return res.status(200).json({ ok: true });
-          }
-
-          // Notificar al jugador
-          try {
-            const { data: userReg } = await supabase
-              .from('telegram_users')
-              .select('telegram_id')
-              .eq('username', playerUsername)
-              .single();
-
-            if (userReg?.telegram_id) {
-              await sendTelegramMessage(
-                userReg.telegram_id,
-                `👑 <b>Respuesta del DM</b>\n\n${responseText}`
-              );
-            }
-          } catch (err) {
-            console.error('Error notifying player:', err);
-          }
-
-          await sendTelegramMessage(chatId, `✅ Mensaje enviado a ${playerUsername}`);
-          return res.status(200).json({ ok: true });
-        } catch (err) {
-          await sendTelegramMessage(chatId, `❌ Error: ${err.message}`);
-          return res.status(200).json({ ok: true });
-        }
-      }
-    }
-
-    // ============ COMANDOS DE JUGADORES ============
-    if (text.startsWith('/register ')) {
-      const playerUsername = text.replace('/register ', '').trim();
-      
-      const { error } = await supabase
-        .from('telegram_users')
-        .upsert({
-          username: playerUsername,
-          telegram_id: userId
-        }, {
-          onConflict: 'username'
-        });
-
-      if (!error) {
-        await sendTelegramMessage(
-          chatId,
-          `✅ Registrado como <b>${playerUsername}</b>\n\nAhora puedes recibir mensajes aquí.`
-        );
-      } else {
-        await sendTelegramMessage(chatId, '❌ Error al registrar');
-      }
-      return res.status(200).json({ ok: true });
-    }
-
-    if (text === '/start') {
-      const startText = `
-👑 <b>Bot de Mensajería - Wiki del Cosmere</b>
-
-<b>¿Eres jugador o DM?</b>
-
-<b>Si eres JUGADOR:</b>
-1. /register [tu_username]
-2. Escribe aquí tus mensajes
-
-<b>Si eres DM:</b>
-Recibirás notificaciones de mensajes nuevos aquí`;
-
-      await sendTelegramMessage(chatId, startText);
-      return res.status(200).json({ ok: true });
-    }
-
-    if (text === '/help') {
-      const helpText = `
-<b>Cómo usar:</b>
-
-<b>JUGADORES:</b>
-/register [username] - Regístrate
-Luego escribe mensajes aquí
-
-<b>DM:</b>
-/reply_username [mensaje] - Responder`;
-
-      await sendTelegramMessage(chatId, helpText);
-      return res.status(200).json({ ok: true });
-    }
-
-    // ============ MENSAJES NORMALES ============
-    if (!text.startsWith('/')) {
-      // Buscar el usuario registrado
-      const { data: userReg } = await supabase
-        .from('telegram_users')
-        .select('username')
-        .eq('telegram_id', userId)
-        .single();
-
-      if (userReg?.username) {
-        const { error } = await supabase
-          .from('dm_messages')
-          .insert({
-            sender_username: userReg.username,
-            recipient_username: 'DM',
-            message: text
-          });
-
-        if (!error) {
-          // Notificar al DM
-          await sendTelegramMessage(
-            DM_TELEGRAM_ID,
-            `📬 <b>Nuevo mensaje de ${userReg.username}</b>\n\n<i>${text}</i>\n\nResponde con:\n/reply_${userReg.username}\nTu respuesta`
-          );
-          
-          await sendTelegramMessage(chatId, '✅ Mensaje enviado al DM');
-        }
-      } else {
-        await sendTelegramMessage(
-          chatId,
-          '⚠️ Primero regístrate:\n/register [tu_username]'
-        );
-      }
-      return res.status(200).json({ ok: true });
-    }
-
-    res.status(200).json({ ok: true });
   } catch (err) {
-    console.error('Error:', err);
-    res.status(200).json({ ok: true });
+    console.error('Error en el webhook de Telegram:', err);
   }
+  // Siempre 200: si no, Telegram reintenta el mismo mensaje una y otra vez.
+  res.status(200).json({ ok: true });
 }

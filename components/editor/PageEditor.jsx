@@ -1,0 +1,395 @@
+// Pantalla de edición de una página de la wiki (crear o editar). Solo DM.
+
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Toolbar from './Toolbar';
+import FolderPicker from './FolderPicker';
+import { Badge, Button, ErrorText, Input, Label, Modal } from '../ui';
+import { api } from '../../lib/client';
+import { VISIBILITY_LABELS, normalizeSlug, wikiHref } from '../../lib/wiki';
+
+const LiveEditor = dynamic(() => import('./LiveEditor'), {
+  ssr: false,
+  loading: () => <div style={{ padding: '28px', color: 'var(--text-5)' }}>Cargando editor…</div>,
+});
+
+function Toggle({ checked, onChange, children }) {
+  return (
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', color: 'var(--text-3)', fontSize: '13px', cursor: 'pointer' }}>
+      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} style={{ accentColor: 'var(--accent)', width: '15px', height: '15px' }} />
+      {children}
+    </label>
+  );
+}
+
+function Segmented({ value, onChange, options }) {
+  return (
+    <div style={{ display: 'inline-flex', background: 'var(--bg-input)', border: '1px solid var(--border-input)', borderRadius: '8px', padding: '3px', gap: '2px' }}>
+      {options.map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => onChange(key)}
+          style={{
+            border: 'none', borderRadius: '6px', padding: '5px 11px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer',
+            background: value === key ? 'var(--bg-active)' : 'transparent',
+            color: value === key ? 'var(--text-1)' : 'var(--text-4)',
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ConflictPanel({ conflictData, onResolve, busy }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div style={{
+      background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: '10px',
+      padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px',
+    }}>
+      <div style={{ color: '#fbbf24', fontSize: '13.5px', lineHeight: 1.5 }}>
+        ⚠️ <strong>Conflicto con Obsidian.</strong> La página se editó aquí y también en tu vault desde la última sincronización.
+        El editor muestra la versión de la web. ¿Con cuál te quedas?
+      </div>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <Button size="sm" onClick={() => setShow(true)}>Ver versión de Obsidian</Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => onResolve('obsidian')}>Usar la de Obsidian</Button>
+        <Button size="sm" disabled={busy} onClick={() => onResolve('web')}>Mantener la de la web</Button>
+      </div>
+      <Modal open={show} onClose={() => setShow(false)} title="Versión de Obsidian" width={760}>
+        {conflictData?.meta?.title && <div style={{ color: 'var(--text-4)', fontSize: '13px', marginBottom: '8px' }}>Título: <strong style={{ color: 'var(--text-2)' }}>{conflictData.meta.title}</strong></div>}
+        <pre style={{
+          whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '60vh', overflowY: 'auto', margin: 0,
+          background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: '8px', padding: '14px',
+          color: 'var(--text-2)', fontSize: '13px', fontFamily: 'ui-monospace, Menlo, monospace',
+        }}>{conflictData?.content || '(vacía)'}</pre>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
+          <Button onClick={() => setShow(false)}>Cerrar</Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+export default function PageEditor({ ctx, mode, slug: editSlug }) {
+  const router = useRouter();
+  const { campaign, members, pages } = ctx;
+  const apiBase = `/api/campaigns/${encodeURIComponent(campaign.id)}`;
+  const isNew = mode === 'new';
+
+  const [loaded, setLoaded] = useState(isNew);
+  const [loadError, setLoadError] = useState(null);
+  const [editorKey, setEditorKey] = useState(0);
+  const [initialContent, setInitialContent] = useState('');
+  const contentRef = useRef('');
+  const editorRef = useRef(null);
+  const fileRef = useRef(null);
+
+  const queryFolder = typeof router.query.carpeta === 'string' ? router.query.carpeta.replace(/\/+$/, '') : '';
+  const [pickedFolder, setPickedFolder] = useState(null);
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const folder = pickedFolder ?? queryFolder;
+  const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState(folder ? `${folder}/` : '');
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [visibility, setVisibility] = useState('all');
+  const [allowedUsers, setAllowedUsers] = useState([]);
+  const [spoilers, setSpoilers] = useState(false);
+  const [isIndex, setIsIndex] = useState(false);
+  const [isSubindex, setIsSubindex] = useState(false);
+  const [meta, setMeta] = useState(null); // { updated_at, source, conflictData }
+
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  const players = members.filter(m => m.role === 'player');
+
+  // ── Cargar la página (modo edición) ───────────────────────────────────────
+  const load = useCallback(async () => {
+    try {
+      const page = await api(`${apiBase}/wiki-page?slug=${encodeURIComponent(editSlug)}&raw=1`);
+      setTitle(page.title);
+      setSlug(page.slug);
+      setSlugTouched(true);
+      setVisibility(page.visibility);
+      setAllowedUsers(page.allowed_users || []);
+      setSpoilers(page.spoilers);
+      setIsIndex(page.is_index);
+      setIsSubindex(page.is_subindex);
+      setMeta({ updated_at: page.updated_at, source: page.source, conflictData: page.conflictData });
+      setInitialContent(page.content);
+      contentRef.current = page.content;
+      setEditorKey(k => k + 1);
+      setDirty(false);
+      setLoaded(true);
+    } catch (err) {
+      setLoadError(err);
+    }
+  }, [apiBase, editSlug]);
+
+  useEffect(() => { if (!isNew && editSlug) load(); }, [isNew, editSlug, load]);
+
+  // En una página nueva, la ruta sigue al título hasta que la toques.
+  useEffect(() => {
+    if (isNew && !slugTouched) setSlug(`${folder ? `${folder}/` : ''}${title.trim()}`);
+  }, [title, isNew, slugTouched, folder]);
+
+  // ── Avisar antes de salir con cambios sin guardar ─────────────────────────
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  useEffect(() => {
+    const onBeforeUnload = e => { if (dirtyRef.current) { e.preventDefault(); e.returnValue = ''; } };
+    const onRouteChange = url => {
+      if (dirtyRef.current && !confirm('Tienes cambios sin guardar. ¿Salir igualmente?')) {
+        router.events.emit('routeChangeError', new Error('cancelado'), url);
+        throw new Error('Navegación cancelada para no perder cambios');
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    router.events.on('routeChangeStart', onRouteChange);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      router.events.off('routeChangeStart', onRouteChange);
+    };
+  }, [router]);
+
+  const touch = setter => value => { setter(value); setDirty(true); };
+
+  // Carpeta de la ruta actual (todo menos el último tramo).
+  const currentFolder = isNew && !slugTouched ? folder : slug.split('/').filter(Boolean).slice(0, -1).join('/');
+
+  // Elegir carpeta en el explorador: cambia solo la carpeta y mantiene el nombre.
+  const chooseFolder = f => {
+    setPickedFolder(f);
+    setDirty(true);
+    if (isNew && !slugTouched) return; // la ruta se recalcula sola con el título
+    const name = slug.split('/').filter(Boolean).pop() || title.trim();
+    setSlug(f ? `${f}/${name}` : name);
+  };
+
+  const uploadImage = useCallback(file => api(`${apiBase}/images`, { method: 'POST', file }), [apiBase]);
+
+  // ── Guardar ───────────────────────────────────────────────────────────────
+  const save = useCallback(async () => {
+    if (saving) return;
+    setError(null);
+    const cleanSlug = normalizeSlug(slug);
+    if (!title.trim()) { setError('La página necesita un título.'); return; }
+    if (!cleanSlug) { setError('La ruta no es válida. Usa carpetas separadas por / y no uses [ ] | # ^ \\'); return; }
+
+    const body = {
+      title: title.trim(),
+      content: contentRef.current,
+      visibility,
+      allowedUsers: visibility === 'players' ? allowedUsers : [],
+      spoilers,
+      isIndex,
+      isSubindex,
+    };
+    setSaving(true);
+    try {
+      let saved;
+      if (isNew) {
+        saved = await api(`${apiBase}/wiki-page`, { method: 'POST', body: { ...body, slug: cleanSlug } });
+      } else {
+        saved = await api(`${apiBase}/wiki-page`, {
+          method: 'PUT',
+          body: { ...body, slug: editSlug, newSlug: cleanSlug, expectedUpdatedAt: meta?.updated_at },
+        });
+      }
+      dirtyRef.current = false;
+      setDirty(false);
+      await ctx.reload({ info: false });
+      router.push(wikiHref(campaign.id, saved.slug));
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  }, [saving, slug, title, visibility, allowedUsers, spoilers, isIndex, isSubindex, isNew, apiBase, editSlug, meta, ctx, router, campaign.id]);
+
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  const remove = async () => {
+    setSaving(true);
+    try {
+      await api(`${apiBase}/wiki-page?slug=${encodeURIComponent(editSlug)}`, { method: 'DELETE' });
+      dirtyRef.current = false;
+      await ctx.reload({ info: false });
+      router.push(`/c/${encodeURIComponent(campaign.id)}/wiki`);
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+      setDeleteOpen(false);
+    }
+  };
+
+  const resolveConflict = async keep => {
+    if (dirty && !confirm('Tienes cambios sin guardar en el editor y se perderán. ¿Continuar?')) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await api(`${apiBase}/page-conflict`, { method: 'POST', body: { slug: editSlug, keep } });
+      await ctx.reload({ info: false });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const pickImage = () => fileRef.current?.click();
+  const onFilePicked = e => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length) editorRef.current?.uploadFiles(files, null);
+  };
+
+  if (loadError) {
+    return (
+      <div style={{ padding: '48px 40px', color: 'var(--text-3)' }}>
+        <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-1)' }}>
+          {loadError.status === 404 ? 'Página no encontrada' : 'No se pudo cargar la página'}
+        </div>
+        <Link href={`/c/${encodeURIComponent(campaign.id)}/wiki`} style={{ color: 'var(--accent-2)', display: 'inline-block', marginTop: '12px' }}>← Volver a la wiki</Link>
+      </div>
+    );
+  }
+  if (!loaded) return <div style={{ padding: '48px', color: 'var(--accent-2)' }}>Cargando…</div>;
+
+  const wrapper = fullscreen
+    ? { position: 'fixed', inset: 0, zIndex: 500, background: 'var(--body-gradient)', padding: '14px 18px' }
+    : { height: '100%', padding: '18px 28px 0' };
+
+  return (
+    <div style={{ ...wrapper, display: 'flex', flexDirection: 'column', gap: '12px', boxSizing: 'border-box' }}>
+      {/* Cabecera: título y acciones */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+        <input
+          value={title}
+          onChange={e => touch(setTitle)(e.target.value)}
+          placeholder="Título de la página"
+          maxLength={200}
+          style={{
+            flex: 1, minWidth: '240px', background: 'transparent', border: 'none', outline: 'none',
+            color: 'var(--text-1)', fontSize: '26px', fontWeight: 700, padding: '4px 0',
+            fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+          }}
+        />
+        {dirty && <Badge tone="warn">Sin guardar</Badge>}
+        {!isNew && meta?.source === 'obsidian' && <Badge tone="neutral">Obsidian</Badge>}
+        {!isNew && (
+          <Button size="sm" variant="ghost" onClick={() => router.push(wikiHref(campaign.id, editSlug))}>Ver página</Button>
+        )}
+        {!isNew && <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)} disabled={saving}>Eliminar</Button>}
+        <Button variant="primary" onClick={save} disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</Button>
+      </div>
+
+      {/* Propiedades */}
+      <div style={{
+        display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'flex-end', padding: '12px 14px',
+        background: 'var(--bg-card)', border: '1px solid var(--border-card)', borderRadius: '10px',
+      }}>
+        <div style={{ flex: '1 1 260px' }}>
+          <Label hint="carpetas separadas por /">Ruta</Label>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <Input
+              value={slug}
+              onChange={e => { setSlugTouched(true); touch(setSlug)(e.target.value); }}
+              placeholder="Caminapiedras/Personajes/Nombre"
+              style={{ fontSize: '13px', padding: '7px 10px' }}
+            />
+            <Button type="button" title="Elegir carpeta" onClick={() => setFolderPickerOpen(true)}
+              style={{ padding: '6px 10px', flexShrink: 0 }}>📁</Button>
+          </div>
+          <FolderPicker
+            open={folderPickerOpen}
+            onClose={() => setFolderPickerOpen(false)}
+            pages={pages}
+            value={currentFolder}
+            onSelect={chooseFolder}
+          />
+        </div>
+        <div>
+          <Label>¿Quién la ve?</Label>
+          <Segmented
+            value={visibility}
+            onChange={touch(setVisibility)}
+            options={Object.entries(VISIBILITY_LABELS)}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', paddingBottom: '6px' }}>
+          <Toggle checked={spoilers} onChange={touch(setSpoilers)}>Spoilers</Toggle>
+          <Toggle checked={isIndex} onChange={touch(setIsIndex)}>Página índice</Toggle>
+          <Toggle checked={isSubindex} onChange={touch(setIsSubindex)}>Subíndice</Toggle>
+        </div>
+        {visibility === 'players' && (
+          <div style={{ flexBasis: '100%' }}>
+            <Label hint="el DM siempre la ve">Jugadores que pueden verla</Label>
+            {players.length > 0 && allowedUsers.length === 0 && (
+              <div style={{ color: '#fbbf24', fontSize: '12px', marginBottom: '6px' }}>Nadie seleccionado: de momento solo la verá el DM.</div>
+            )}
+            {players.length === 0 ? (
+              <div style={{ color: 'var(--text-6)', fontSize: '12.5px' }}>Todavía no hay jugadores en la campaña.</div>
+            ) : (
+              <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+                {players.map(p => (
+                  <Toggle
+                    key={p.username}
+                    checked={allowedUsers.includes(p.username)}
+                    onChange={on => touch(setAllowedUsers)(on ? [...allowedUsers, p.username] : allowedUsers.filter(u => u !== p.username))}
+                  >
+                    {p.username}
+                  </Toggle>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {meta?.conflictData && <ConflictPanel conflictData={meta.conflictData} onResolve={resolveConflict} busy={saving} />}
+      <ErrorText>{error}</ErrorText>
+
+      <Toolbar editorRef={editorRef} onPickImage={pickImage} fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(f => !f)} />
+      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFilePicked} />
+
+      {/* Editor */}
+      <div style={{
+        flex: 1, minHeight: '320px', background: 'var(--bg-card)', border: '1px solid var(--border-card)',
+        borderRadius: fullscreen ? '10px' : '10px 10px 0 0', overflow: 'hidden',
+      }}>
+        <LiveEditor
+          key={editorKey}
+          handleRef={editorRef}
+          initialValue={initialContent}
+          campaignId={campaign.id}
+          getPages={() => pages}
+          onChange={value => { contentRef.current = value; setDirty(true); }}
+          onUploadImage={uploadImage}
+          onSave={() => saveRef.current()}
+        />
+      </div>
+
+      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Eliminar página">
+        <p style={{ color: 'var(--text-3)', fontSize: '14px', lineHeight: 1.5, margin: '0 0 18px' }}>
+          ¿Eliminar <strong style={{ color: 'var(--text-1)' }}>{title}</strong>? No se puede deshacer.
+          {meta?.source === 'obsidian' && ' Si sigue en tu vault, volverá a aparecer en la próxima sincronización.'}
+        </p>
+        <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+          <Button onClick={() => setDeleteOpen(false)}>Cancelar</Button>
+          <Button variant="danger" onClick={remove} disabled={saving}>Eliminar</Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

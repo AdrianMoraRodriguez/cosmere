@@ -1,280 +1,99 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
+import { api } from '../lib/client';
 
-export default function CampaignSelector() {
+// Desplegable de la cabecera para saltar entre tus campañas.
+export default function CampaignSelector({ current }) {
   const router = useRouter();
-  const [campaigns, setCampaigns] = useState([]);
-  const [currentCampaign, setCurrentCampaign] = useState('archivo');
-  const [loading, setLoading] = useState(true);
-  const [campaignOpen, setCampaignOpen] = useState(false);
-  const campaignRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [campaigns, setCampaigns] = useState(null);
+  const ref = useRef(null);
 
   useEffect(() => {
-    // Cargar lista de campañas
-    fetch('/content/campaigns.json')
-      .then(res => res.json())
-      .then(data => {
-        setCampaigns(
-          data.filter(campaign => campaign.enabled !== false)
-        );
-        setLoading(false);
-      })
+    const onDown = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
 
-      .catch(err => {
-        console.error('Error cargando campañas:', err);
-        setLoading(false);
-      });
-
-    // Cargar campaña guardada en localStorage
-    const saved = localStorage.getItem('currentCampaign');
-    if (saved) {
-      setCurrentCampaign(saved);
+  // La lista se pide la primera vez que se abre.
+  useEffect(() => {
+    if (open && campaigns === null) {
+      api('/api/me').then(me => setCampaigns(me.campaigns)).catch(() => setCampaigns([]));
     }
-  }, []);
+  }, [open, campaigns]);
 
-  // Cerrar dropdown al hacer click fuera
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (
-        campaignRef.current &&
-        !campaignRef.current.contains(event.target)
-      ) {
-        setCampaignOpen(false);
-      }
-    };
+  const go = path => { setOpen(false); router.push(path); };
 
-    document.addEventListener('mousedown', handleClickOutside);
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
-  const handleCampaignChange = (campaignId) => {
-    setCurrentCampaign(campaignId);
-    localStorage.setItem('currentCampaign', campaignId);
-    setCampaignOpen(false);
-
-    // Redirigir a la página principal de la wiki
-    router.push('/wiki');
-  };
-
-  if (loading) {
-    return (
-      <div style={{
-        padding: '8px',
-        color: 'var(--text-4)',
-      }}>
-        Cargando campañas...
-      </div>
-    );
-  }
-
-  const selectedCampaign = campaigns.find(
-    campaign => campaign.id === currentCampaign
+  const icon = (src, size) => (
+    <span style={{
+      width: size, height: size, borderRadius: '5px', overflow: 'hidden', flexShrink: 0,
+      background: 'var(--bg-card)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: Math.round(size * 0.6),
+    }}>
+      {src ? <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '🎲'}
+    </span>
   );
 
+  const row = active => ({
+    width: '100%', padding: '7px 9px', display: 'flex', alignItems: 'center', gap: '10px',
+    background: active ? 'var(--bg-active)' : 'transparent', border: 'none', borderRadius: '7px',
+    cursor: 'pointer', textAlign: 'left', color: active ? 'var(--text-1)' : 'var(--text-2)',
+    fontSize: '13px', fontWeight: active ? 600 : 400,
+  });
+
   return (
-    <div
-      ref={campaignRef}
-      style={{
-        position: 'relative',
-        flexShrink: 0,
-      }}
-    >
-      {/* Botón principal */}
+    <div ref={ref} style={{ position: 'relative', flexShrink: 0 }}>
       <button
-        onClick={() => setCampaignOpen(open => !open)}
-        title="Cambiar campaña"
+        onClick={() => setOpen(o => !o)}
+        title="Cambiar de campaña"
         style={{
-          height: '33px',
-          padding: '0 10px 0 6px',
-          borderRadius: '8px',
-          background: campaignOpen
-            ? 'var(--bg-active)'
-            : 'var(--bg-hover)',
-          border: '1px solid var(--border-input)',
-          color: 'var(--text-2)',
-          fontSize: '12px',
-          fontWeight: '500',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '7px',
-          transition: 'background 0.15s',
-        }}
-        onMouseEnter={e => {
-          if (!campaignOpen) {
-            e.currentTarget.style.background = 'var(--bg-active)';
-          }
-        }}
-        onMouseLeave={e => {
-          if (!campaignOpen) {
-            e.currentTarget.style.background = 'var(--bg-hover)';
-          }
+          height: '33px', padding: '0 10px 0 6px', borderRadius: '8px',
+          background: open ? 'var(--bg-active)' : 'var(--bg-hover)', border: '1px solid var(--border-input)',
+          color: 'var(--text-2)', fontSize: '12px', fontWeight: 500, cursor: 'pointer',
+          display: 'flex', alignItems: 'center', gap: '7px',
         }}
       >
-        {/* Icono de la campaña actual */}
-        {selectedCampaign?.icon && (
-          <img
-            src={selectedCampaign.icon}
-            alt=""
-            style={{
-              width: '18px',
-              height: '18px',
-              objectFit: 'contain',
-              flexShrink: 0,
-            }}
-          />
-        )}
-
-        {/* Nombre */}
-        <span style={{
-          maxWidth: '180px',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}>
-          {selectedCampaign?.name || ''}
-        </span>
-
-        {/* Flecha */}
-        <svg
-          width="10"
-          height="7"
-          viewBox="0 0 10 7"
-          fill="none"
-          style={{
-            opacity: 0.6,
-            transition: 'transform 0.15s',
-            transform: campaignOpen
-              ? 'rotate(180deg)'
-              : 'none',
-          }}
-        >
-          <path
-            d="M1 1.5L5 5.5L9 1.5"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+        {icon(current.icon, 20)}
+        <span style={{ maxWidth: '170px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.name}</span>
+        <svg width="10" height="7" viewBox="0 0 10 7" fill="none" style={{ opacity: 0.6, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
+          <path d="M1 1.5L5 5.5L9 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 
-      {/* Dropdown */}
-      {campaignOpen && (
+      {open && (
         <div style={{
-          position: 'absolute',
-          top: 'calc(100% + 6px)',
-          left: 0,
-          width: '240px',
-          background: 'var(--bg-panel)',
-          border: '1px solid var(--border)',
-          borderRadius: '10px',
-          boxShadow: '0 16px 48px rgba(0,0,0,0.6)',
-          backdropFilter: 'blur(20px)',
-          overflow: 'hidden',
-          zIndex: 300,
-          padding: '4px',
+          position: 'absolute', top: 'calc(100% + 6px)', left: 0, width: '250px', padding: '4px',
+          background: 'var(--bg-panel)', backdropFilter: 'blur(20px)', border: '1px solid var(--border)',
+          borderRadius: '10px', boxShadow: '0 16px 48px rgba(0,0,0,0.6)', zIndex: 300,
         }}>
-          {campaigns.map(campaign => (
+          {campaigns === null && <div style={{ padding: '10px', color: 'var(--text-5)', fontSize: '12px' }}>Cargando…</div>}
+          {campaigns?.map(c => (
             <button
-              key={campaign.id}
-              onMouseDown={e => {
-                e.preventDefault();
-                handleCampaignChange(campaign.id);
-              }}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                background: currentCampaign === campaign.id
-                  ? 'var(--bg-active)'
-                  : 'transparent',
-                border: 'none',
-                borderRadius: '7px',
-                cursor: 'pointer',
-                textAlign: 'left',
-                transition: 'background 0.1s',
-              }}
-              onMouseEnter={e => {
-                if (currentCampaign !== campaign.id) {
-                  e.currentTarget.style.background =
-                    'var(--bg-hover)';
-                }
-              }}
-              onMouseLeave={e => {
-                if (currentCampaign !== campaign.id) {
-                  e.currentTarget.style.background =
-                    'transparent';
-                }
-              }}
+              key={c.id}
+              style={row(c.id === current.id)}
+              onMouseDown={e => { e.preventDefault(); go(`/c/${encodeURIComponent(c.id)}/wiki`); }}
+              onMouseEnter={e => { if (c.id !== current.id) e.currentTarget.style.background = 'var(--bg-hover)'; }}
+              onMouseLeave={e => { if (c.id !== current.id) e.currentTarget.style.background = 'transparent'; }}
             >
-              {/* Icono */}
-              <span style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '6px',
-                background: 'var(--bg-card)',
-                border: currentCampaign === campaign.id
-                  ? '2px solid var(--accent-2)'
-                  : '2px solid rgba(255,255,255,0.15)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}>
-                <img
-                  src={campaign.icon}
-                  alt=""
-                  style={{
-                    width: '18px',
-                    height: '18px',
-                    objectFit: 'contain',
-                  }}
-                />
-              </span>
-
-              {/* Nombre */}
-              <span style={{
-                color: currentCampaign === campaign.id
-                  ? 'var(--text-1)'
-                  : 'var(--text-2)',
-                fontSize: '13px',
-                fontWeight: currentCampaign === campaign.id
-                  ? '600'
-                  : '400',
-                flex: 1,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}>
-                {campaign.name}
-              </span>
-
-              {/* Check */}
-              {currentCampaign === campaign.id && (
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 14 14"
-                  fill="none"
-                  style={{ flexShrink: 0 }}
-                >
-                  <path
-                    d="M2.5 7L5.5 10L11.5 4"
-                    stroke="var(--accent-2)"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+              {icon(c.icon, 26)}
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
+              {c.role === 'dm' && <span title="Eres DM" style={{ fontSize: '11px' }}>👑</span>}
+              {c.unread > 0 && (
+                <span style={{ background: '#f59e0b', color: '#431407', fontSize: '10px', fontWeight: 800, borderRadius: '99px', padding: '1px 6px' }}>
+                  {c.unread}
+                </span>
               )}
             </button>
           ))}
+          <div style={{ height: '1px', background: 'var(--border)', margin: '4px 6px' }} />
+          <button
+            style={row(false)}
+            onMouseDown={e => { e.preventDefault(); go('/campaigns'); }}
+            onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
+            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+          >
+            <span style={{ width: 26, textAlign: 'center' }}>🗺️</span> Todas mis campañas
+          </button>
         </div>
       )}
     </div>

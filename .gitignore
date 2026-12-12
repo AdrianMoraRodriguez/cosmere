@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# migración de usuarios (contraseñas y hashes: no subir nunca)
+scripts/users.config.json
+scripts/out/

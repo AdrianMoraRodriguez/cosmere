@@ -3,6 +3,10 @@ import { useRouter } from 'next/router';
 import { useState, useEffect, useRef } from 'react';
 import { useTheme, THEMES } from '../hooks/useTheme';
 import CampaignSelector from './CampaignSelector';
+import { UserMenu } from './AppHeader';
+import { campaignBase, encodeWikiSlug, wikiHref } from '../lib/wiki';
+
+export { encodeWikiSlug };
 
 // ─── SVG Icons ───────────────────────────────────────────────────────────────
 
@@ -669,9 +673,6 @@ export function isMainIndexPage(page) {
   return MAIN_KEYWORDS.some(kw => text.includes(kw));
 }
 
-export function encodeWikiSlug(slug) {
-  return slug.split('/').map(encodeURIComponent).join('/');
-}
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -724,73 +725,71 @@ function NavItem({ href, iconKey, label, active, hasSpoilers }) {
   );
 }
 
-function getUserInitials(username) {
-  if (!username) return 'U';
-  const parts = username.trim().split(/[\s_-]/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return username.slice(0, 2).toUpperCase();
+// ─── Botones de la cabecera ───────────────────────────────────────────────────
+
+function HeaderLink({ href, active, title, children }) {
+  return (
+    <Link href={href} title={title} style={{
+      height: '33px', padding: '0 12px', borderRadius: '8px', boxSizing: 'border-box',
+      background: active ? 'var(--bg-active)' : 'var(--bg-hover)', border: '1px solid var(--border-input)',
+      color: 'var(--text-2)', fontSize: '12px', fontWeight: 500, textDecoration: 'none',
+      display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0,
+    }}>
+      {children}
+    </Link>
+  );
+}
+
+function VisibilityTag({ page }) {
+  const tag = { borderRadius: '4px', fontSize: '10px', fontWeight: 600, padding: '1px 5px' };
+  if (page.visibility === 'dm') {
+    return <span style={{ ...tag, background: 'rgba(168,85,247,0.15)', color: '#d8b4fe', border: '1px solid rgba(168,85,247,0.3)' }}>Solo DM</span>;
+  }
+  if (page.visibility === 'players') {
+    return <span style={{ ...tag, background: 'rgba(239,68,68,0.12)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)' }}>Privado</span>;
+  }
+  return null;
 }
 
 // ─── Main layout ──────────────────────────────────────────────────────────────
 
-export default function WikiLayout({ user, indexPages = [], allPages = [], children, searchTerm, onSearch, onLogout }) {
+export default function WikiLayout({ campaign, me, pages = [], children, searchTerm, onSearch }) {
   const router = useRouter();
-  const isWikiHome = router.pathname === '/wiki';
+  const base = campaignBase(campaign.id);
+  const isDM = me.role === 'dm';
+  const isWikiHome = router.asPath.split('?')[0] === `${base}/wiki`;
   const { theme, setTheme } = useTheme();
   const [themeOpen, setThemeOpen] = useState(false);
   const themeRef = useRef(null);
 
+  const indexPages = pages.filter(p => p.is_index);
   const mainPages = indexPages.filter(isMainIndexPage);
-  const morePages  = indexPages.filter(p => !isMainIndexPage(p));
+  const morePages = indexPages.filter(p => !isMainIndexPage(p));
+  const conflicts = isDM ? pages.filter(p => p.conflict) : [];
 
-  // ── Search state ────────────────────────────────────────────────────────────
+  // ── Búsqueda ────────────────────────────────────────────────────────────────
   const [localQuery, setLocalQuery] = useState(searchTerm || '');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const searchWrapRef = useRef(null);
 
-  // Close search dropdown on click outside
   useEffect(() => {
     const handler = (e) => {
-      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
-        setDropdownOpen(false);
-      }
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) setDropdownOpen(false);
+      if (themeRef.current && !themeRef.current.contains(e.target)) setThemeOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  // Close theme dropdown on click outside
-  useEffect(() => {
-    const handler = (e) => {
-      if (themeRef.current && !themeRef.current.contains(e.target)) {
-        setThemeOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  // Close dropdown on route change
   useEffect(() => {
     setDropdownOpen(false);
     setLocalQuery('');
     onSearch?.('');
-  }, [router.asPath]);
+  }, [router.asPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canSee = (page) => {
-    if (!user) return false;
-    if (user.role === 'admin') return true;
-    if (page.visibility === 'public') return true;
-    return page.allowed_users?.includes(user.username);
-  };
-
+  const q = localQuery.toLowerCase();
   const searchResults = localQuery.length >= 2
-    ? allPages
-        .filter(p => canSee(p) && (
-          p.title.toLowerCase().includes(localQuery.toLowerCase()) ||
-          p.slug.toLowerCase().includes(localQuery.toLowerCase())
-        ))
-        .slice(0, 9)
+    ? pages.filter(p => p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)).slice(0, 9)
     : [];
 
   const handleQueryChange = (val) => {
@@ -803,17 +802,20 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
     setLocalQuery('');
     setDropdownOpen(false);
     onSearch?.('');
-    router.push(`/wiki/${encodeWikiSlug(page.slug)}`);
+    router.push(wikiHref(campaign.id, page.slug));
   };
 
   function checkActive(slug) {
     try {
-      const decoded = decodeURIComponent(router.asPath);
-      return decoded === `/wiki/${slug}` || decoded.startsWith(`/wiki/${slug}/`);
+      const decoded = decodeURIComponent(router.asPath.split('?')[0]);
+      const target = `${base}/wiki/${slug}`;
+      return decoded === target || decoded.startsWith(`${target}/`);
     } catch {
       return false;
     }
   }
+
+  const path = router.asPath.split('?')[0];
 
   return (
     <div style={{
@@ -835,28 +837,34 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
         overflow: 'hidden',
         backdropFilter: 'blur(12px)',
       }}>
-        {/* Logo */}
-        <div style={{ padding: '18px 14px 14px', borderBottom: '1px solid var(--border)' }}>
-          <Link href="/wiki" style={{ textDecoration: 'none', display: 'block' }}>
-            <div style={{
-              color: 'var(--logo-color)',
-              fontWeight: '700',
-              fontSize: '12.5px',
-              letterSpacing: '0.07em',
-              textTransform: 'uppercase',
+        {/* Logo: la campaña */}
+        <div style={{ padding: '14px 14px 12px', borderBottom: '1px solid var(--border)' }}>
+          <Link href={`${base}/wiki`} style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span style={{
+              width: '34px', height: '34px', borderRadius: '8px', overflow: 'hidden', flexShrink: 0,
+              background: 'var(--bg-card)', border: '1px solid var(--border)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px',
             }}>
-              Wiki del Cosmere
-            </div>
-            <div style={{ color: 'var(--text-7)', fontSize: '10.5px', marginTop: '3px' }}>
-              Archivo de las Tormentas · RPG
-            </div>
+              {campaign.icon ? <img src={campaign.icon} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '🎲'}
+            </span>
+            <span style={{ minWidth: 0 }}>
+              <div style={{
+                color: 'var(--logo-color)', fontWeight: '700', fontSize: '12.5px', letterSpacing: '0.05em',
+                textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              }}>
+                {campaign.name}
+              </div>
+              <div style={{ color: 'var(--text-7)', fontSize: '10.5px', marginTop: '2px' }}>
+                Wiki de la campaña
+              </div>
+            </span>
           </Link>
         </div>
 
         {/* Scrollable nav */}
         <nav style={{ flex: 1, overflowY: 'auto', padding: '6px 8px 16px' }}>
           <SectionLabel>Inicio</SectionLabel>
-          <NavItem href="/wiki" iconKey="home" label="Todas las páginas" active={isWikiHome} />
+          <NavItem href={`${base}/wiki`} iconKey="home" label="Todas las páginas" active={isWikiHome} />
 
           {mainPages.length > 0 && (
             <>
@@ -864,7 +872,7 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
               {mainPages.map(page => (
                 <NavItem
                   key={page.slug}
-                  href={`/wiki/${encodeWikiSlug(page.slug)}`}
+                  href={wikiHref(campaign.id, page.slug)}
                   iconKey={getPageMeta(page).iconKey}
                   label={page.title}
                   active={checkActive(page.slug)}
@@ -880,7 +888,7 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
               {morePages.map(page => (
                 <NavItem
                   key={page.slug}
-                  href={`/wiki/${encodeWikiSlug(page.slug)}`}
+                  href={wikiHref(campaign.id, page.slug)}
                   iconKey={getPageMeta(page).iconKey}
                   label={page.title}
                   active={checkActive(page.slug)}
@@ -889,17 +897,42 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
               ))}
             </>
           )}
+
+          {conflicts.length > 0 && (
+            <>
+              <SectionLabel>⚠️ Conflictos con Obsidian</SectionLabel>
+              {conflicts.map(page => (
+                <NavItem
+                  key={page.slug}
+                  href={`${base}/editar/${encodeWikiSlug(page.slug)}`}
+                  iconKey="alert"
+                  label={page.title}
+                  active={false}
+                />
+              ))}
+            </>
+          )}
         </nav>
+
+        {/* Pie de la barra lateral */}
+        <div style={{ padding: '8px', borderTop: '1px solid var(--border)' }}>
+          <NavItem
+            href={`${base}/ajustes`}
+            iconKey={isDM ? 'gear' : 'users'}
+            label={isDM ? 'Ajustes de la campaña' : 'Miembros'}
+            active={path === `${base}/ajustes`}
+          />
+        </div>
       </aside>
 
       {/* ── Right side ──────────────────────────────────────────────────────── */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
         {/* Topbar */}
-        <header style={{ 
+        <header style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '12px',
+          gap: '10px',
           background: 'var(--bg-header)',
           borderBottom: '1px solid var(--border-card)',
           padding: '8px 16px',
@@ -909,7 +942,7 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
         }}>
 
           {/* Search with dropdown */}
-          <div ref={searchWrapRef} style={{ flex: 1, maxWidth: '480px', position: 'relative' }}>
+          <div ref={searchWrapRef} style={{ flex: 1, maxWidth: '420px', position: 'relative' }}>
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"
               style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-6)', pointerEvents: 'none', zIndex: 1 }}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -930,6 +963,7 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
               }}
               style={{
                 width: '100%',
+                boxSizing: 'border-box',
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-input)',
                 borderRadius: dropdownOpen && searchResults.length > 0 ? '8px 8px 0 0' : '8px',
@@ -941,7 +975,6 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
               }}
             />
 
-            {/* Dropdown */}
             {dropdownOpen && searchResults.length > 0 && (
               <div style={{
                 position: 'absolute',
@@ -974,8 +1007,8 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
                       textAlign: 'left',
                       transition: 'background 0.1s',
                     }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                    onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
                   >
                     <div style={{ minWidth: 0 }}>
                       <div style={{ color: 'var(--text-2)', fontSize: '13px', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -991,11 +1024,7 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
                           Spoilers
                         </span>
                       )}
-                      {page.visibility === 'private' && (
-                        <span style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '4px', fontSize: '10px', fontWeight: '600', padding: '1px 5px' }}>
-                          Privado
-                        </span>
-                      )}
+                      <VisibilityTag page={page} />
                     </div>
                   </button>
                 ))}
@@ -1005,48 +1034,27 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
 
           <div style={{ flex: 1 }} />
 
-          {/* Selector de Campañas */}
-          <CampaignSelector />
+          <CampaignSelector current={campaign} />
 
-                    {/* Botón de Fichas */}
-          {(
-            <Link href="/fichas" style={{ textDecoration: 'none' }}>
-              <button
-                title="Mis fichas de personaje"
-                style={{
-                  height: '33px',
-                  padding: '0 12px',
-                  borderRadius: '8px',
-                  background: router.pathname === '/fichas' ? 'var(--bg-active)' : 'var(--bg-hover)',
-                  border: '1px solid var(--border-input)',
-                  color: 'var(--text-2)',
-                  fontSize: '12px',
-                  fontWeight: '500',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  transition: 'background 0.15s',
-                  whiteSpace: 'nowrap',
-                }}
-                onMouseEnter={e => { if (router.pathname !== '/fichas') e.currentTarget.style.background = 'var(--bg-active)'; }}
-                onMouseLeave={e => { if (router.pathname !== '/fichas') e.currentTarget.style.background = 'var(--bg-hover)'; }}
-              >
-                <span>📋</span>
-                <span>Fichas</span>
-              </button>
-            </Link>
+          <HeaderLink href={`${base}/fichas`} active={path.startsWith(`${base}/fichas`)} title="Fichas de personaje">
+            <span>📋</span><span>Fichas</span>
+          </HeaderLink>
+
+          {isDM && (
+            <HeaderLink href={`${base}/nueva`} active={path === `${base}/nueva`} title="Crear una página nueva">
+              <span>＋</span><span>Página</span>
+            </HeaderLink>
           )}
-
 
           {/* Theme picker */}
           <div ref={themeRef} style={{ position: 'relative', flexShrink: 0 }}>
             <button
               onClick={() => setThemeOpen(o => !o)}
-              title="Cambiar tema"
+              title={`Tema: ${THEMES[theme]?.name || ''}`}
+              aria-label="Cambiar tema"
               style={{
                 height: '33px',
-                padding: '0 10px 0 6px',
+                padding: '0 8px 0 7px',
                 borderRadius: '8px',
                 background: themeOpen ? 'var(--bg-active)' : 'var(--bg-hover)',
                 border: '1px solid var(--border-input)',
@@ -1059,8 +1067,6 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
                 gap: '7px',
                 transition: 'background 0.15s',
               }}
-              onMouseEnter={e => { if (!themeOpen) e.currentTarget.style.background = 'var(--bg-active)'; }}
-              onMouseLeave={e => { if (!themeOpen) e.currentTarget.style.background = 'var(--bg-hover)'; }}
             >
               <span style={{
                 width: '16px', height: '16px',
@@ -1068,7 +1074,6 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
                 background: THEMES[theme]?.swatchGradient || THEMES.caminapiedras.swatchGradient,
                 flexShrink: 0,
               }} />
-              <span>{THEMES[theme]?.name || 'Tema'}</span>
               <svg width="10" height="7" viewBox="0 0 10 7" fill="none" style={{ opacity: 0.6, transition: 'transform 0.15s', transform: themeOpen ? 'rotate(180deg)' : 'none' }}>
                 <path d="M1 1.5L5 5.5L9 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
@@ -1135,36 +1140,7 @@ export default function WikiLayout({ user, indexPages = [], allPages = [], child
             )}
           </div>
 
-          {/* User */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ color: 'var(--text-2)', fontSize: '13px', fontWeight: '500' }}>{user?.username}</div>
-              <div style={{ color: 'var(--text-6)', fontSize: '11px' }}>
-                {user?.role === 'admin' ? 'Dungeon Master' : 'Jugador'}
-              </div>
-            </div>
-            <button
-              onClick={onLogout}
-              title="Cerrar sesión"
-              style={{
-                width: '33px', height: '33px',
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, var(--accent-dim) 0%, #1a3a8a 100%)',
-                border: '1.5px solid var(--accent)',
-                color: '#e2e8f0',
-                fontWeight: '700',
-                fontSize: '12px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                letterSpacing: '0.03em',
-                flexShrink: 0,
-              }}
-            >
-              {getUserInitials(user?.username)}
-            </button>
-          </div>
+          <UserMenu username={me.username} subtitle={isDM ? 'Dungeon Master' : 'Jugador'} />
         </header>
 
         {/* Main scrollable content */}

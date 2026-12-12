@@ -9,11 +9,18 @@ export default function Login() {
   const [focusedField, setFocusedField] = useState(null);
   const router = useRouter();
 
+  // A dónde volver tras iniciar sesión (solo rutas internas).
+  const next = typeof router.query.next === 'string' && router.query.next.startsWith('/') && !router.query.next.startsWith('//')
+    ? router.query.next
+    : '/campaigns';
+
+  // Si ya hay sesión, no tiene sentido mostrar el login.
   useEffect(() => {
-    const saved = localStorage.getItem('wiki-theme') || 'caminapiedras';
-    document.documentElement.setAttribute('data-theme', saved);
-    document.body.setAttribute('data-theme', saved);
-  }, []);
+    if (!router.isReady) return;
+    fetch('/api/me', { credentials: 'same-origin' })
+      .then(res => { if (res.ok) router.replace(next); })
+      .catch(() => {});
+  }, [router.isReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -26,11 +33,10 @@ export default function Login() {
         body: JSON.stringify({ username, password }),
       });
       if (res.ok) {
-        const { user } = await res.json();
-        localStorage.setItem('user', JSON.stringify(user));
-        router.push('/wiki');
+        router.push(next);
       } else {
-        setError('Credenciales inválidas');
+        const data = await res.json().catch(() => null);
+        setError(data?.message || 'Credenciales inválidas');
       }
     } catch {
       setError('Error al conectar con el servidor');
@@ -82,7 +88,7 @@ export default function Login() {
             Wiki del Cosmere
           </h1>
           <p style={{ margin: '6px 0 0', color: 'var(--text-6)', fontSize: '13px', fontWeight: '500' }}>
-            Archivo de las Tormentas · Campaña RPG
+            Tus campañas de rol
           </p>
         </div>
 
