@@ -25,11 +25,11 @@ export default function ImagePicker({ url, name, uploadUrl, onDone, size = 72, s
       <Avatar name={name} url={url} size={size} square={square} ring />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={upload} />
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={upload} />
           <Button size="sm" onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? 'Subiendo…' : label}</Button>
           {url && <Button size="sm" variant="ghost" onClick={() => run(() => api(uploadUrl, { method: 'DELETE' }))} disabled={busy}>Quitar</Button>}
         </div>
-        <span style={{ color: 'var(--text-6)', fontSize: '11.5px' }}>PNG, JPG, WEBP o GIF · hasta 4 MB</span>
+        <span style={{ color: 'var(--text-6)', fontSize: '11.5px' }}>PNG, JPG, WEBP o GIF · las fotos grandes se reducen solas</span>
         <ErrorText>{error}</ErrorText>
       </div>
     </div>
