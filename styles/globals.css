@@ -108,3 +108,10 @@ h1 { font-family: var(--font-display); }
 .notes-preview blockquote { border-left: 3px solid var(--accent-dim); padding-left: 1rem; margin-left: 0; font-style: italic; color: var(--text-5); }
 .notes-preview hr { border: none; border-top: 1px solid var(--border); margin: 1.2rem 0; }
 .notes-preview a { color: var(--accent-2); text-decoration: underline; }
+
+/* Móvil: ocultar o mostrar piezas según el ancho */
+.wl-show-mobile { display: none !important; }
+@media (max-width: 860px) {
+  .wl-hide-mobile { display: none !important; }
+  .wl-show-mobile { display: block !important; }
+}

@@ -27,7 +27,7 @@ export function UserMenu({ username, subtitle, avatarUrl = null }) {
 
   return (
     <div ref={ref} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '10px' }}>
-      <div style={{ textAlign: 'right' }}>
+      <div className="wl-hide-mobile" style={{ textAlign: 'right' }}>
         <div style={{ color: 'var(--text-2)', fontSize: '13px', fontWeight: 500 }}>{username}</div>
         {subtitle && <div style={{ color: 'var(--text-6)', fontSize: '11px' }}>{subtitle}</div>}
       </div>

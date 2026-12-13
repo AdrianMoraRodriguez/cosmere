@@ -6,6 +6,7 @@ import { PRESETS, campaignThemeKey, swatch } from '../lib/themes';
 import CampaignSelector from './CampaignSelector';
 import { UserMenu } from './AppHeader';
 import NotificationBell from './NotificationBell';
+import SearchPalette from './SearchPalette';
 import { campaignBase, encodeWikiSlug, wikiHref } from '../lib/wiki';
 
 export { encodeWikiSlug };
@@ -802,6 +803,37 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
 
   // ── Búsqueda ────────────────────────────────────────────────────────────────
   const [localQuery, setLocalQuery] = useState(searchTerm || '');
+  const [palette, setPalette] = useState({ open: false, query: '' });
+
+  // Barra lateral: en el ordenador se pliega/despliega (y se recuerda); en el
+  // móvil empieza oculta y se abre por encima del contenido.
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem('arcanum-sidebar') === 'collapsed'); } catch { /* nada */ }
+  }, []);
+  useEffect(() => {
+    const close = () => setDrawerOpen(false);
+    router.events.on('routeChangeStart', close);
+    return () => router.events.off('routeChangeStart', close);
+  }, [router.events]);
+  const toggleSidebar = () => {
+    if (window.matchMedia('(max-width: 860px)').matches) { setDrawerOpen(o => !o); return; }
+    setCollapsed(c => {
+      try { localStorage.setItem('arcanum-sidebar', c ? 'open' : 'collapsed'); } catch { /* nada */ }
+      return !c;
+    });
+  };
+  const openPalette = (query = '') => { setDropdownOpen(false); setPalette({ open: true, query }); };
+
+  // Ctrl+K / ⌘K abre la búsqueda global desde cualquier sitio.
+  useEffect(() => {
+    const onKey = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => ({ open: !p.open, query: '' })); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const searchWrapRef = useRef(null);
 
@@ -859,8 +891,26 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
       fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif",
     }}>
 
+      <style>{`
+        .wl-aside { transition: transform 0.22s ease, margin-left 0.22s ease; }
+        .wl-backdrop { display: none; }
+        @media (min-width: 861px) {
+          .wl-aside.collapsed { margin-left: -230px; }
+        }
+        @media (max-width: 860px) {
+          .wl-aside { position: fixed; left: 0; top: 0; bottom: 0; z-index: 420; width: min(280px, 85vw) !important;
+            transform: translateX(-105%); box-shadow: 8px 0 40px rgba(0,0,0,0.55); }
+          .wl-aside.open { transform: none; }
+          .wl-backdrop.open { display: block; position: fixed; inset: 0; z-index: 410; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); }
+          .wl-topbar { padding: 8px 10px !important; gap: 6px !important; }
+          .wl-topbar input { padding-right: 10px !important; }
+          .wl-main > div { padding-left: 16px !important; padding-right: 16px !important; }
+        }
+      `}</style>
+      <div className={`wl-backdrop${drawerOpen ? ' open' : ''}`} onClick={() => setDrawerOpen(false)} />
+
       {/* ── Sidebar ─────────────────────────────────────────────────────────── */}
-      <aside style={{
+      <aside className={`wl-aside${collapsed ? ' collapsed' : ''}${drawerOpen ? ' open' : ''}`} style={{
         width: '230px',
         flexShrink: 0,
         background: 'var(--bg-panel)',
@@ -960,6 +1010,9 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
 
         {/* Pie de la barra lateral */}
         <div style={{ padding: '8px', borderTop: '1px solid var(--border)' }}>
+          <div className="wl-show-mobile">
+            <NavItem href="/campaigns" iconKey="home" label="Mis campañas" active={false} />
+          </div>
           <NavItem
             href={`${base}/participantes`}
             iconKey="users"
@@ -979,7 +1032,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
         {/* Topbar */}
-        <header style={{
+        <header className="wl-topbar" style={{
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
@@ -991,15 +1044,26 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
           zIndex: '50',
         }}>
 
+          <button type="button" onClick={toggleSidebar} aria-label="Mostrar u ocultar la barra lateral" title="Barra lateral"
+            style={{
+              width: '34px', height: '33px', flexShrink: 0, borderRadius: '8px', cursor: 'pointer',
+              background: 'var(--bg-hover)', border: '1px solid var(--border-input)', color: 'var(--text-2)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+
           {/* Search with dropdown */}
-          <div ref={searchWrapRef} style={{ flex: 1, maxWidth: '420px', position: 'relative' }}>
+          <div ref={searchWrapRef} style={{ flex: 1, minWidth: 0, maxWidth: '420px', position: 'relative' }}>
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"
               style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-6)', pointerEvents: 'none', zIndex: 1 }}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
               type="text"
-              placeholder="Buscar páginas..."
+              placeholder="Buscar…"
               value={localQuery}
               onChange={e => handleQueryChange(e.target.value)}
               onFocus={e => {
@@ -1010,6 +1074,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
               onKeyDown={e => {
                 if (e.key === 'Escape') { setDropdownOpen(false); e.target.blur(); }
                 if (e.key === 'Enter' && searchResults.length > 0) goToResult(searchResults[0]);
+                else if (e.key === 'Enter' && localQuery.trim().length >= 2) openPalette(localQuery.trim());
               }}
               style={{
                 width: '100%',
@@ -1017,13 +1082,17 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-input)',
                 borderRadius: dropdownOpen && searchResults.length > 0 ? '8px 8px 0 0' : '8px',
-                padding: '6px 12px 6px 30px',
+                padding: '6px 64px 6px 30px',
                 color: 'var(--text-2)',
                 fontSize: '13px',
                 outline: 'none',
                 transition: 'border-color 0.15s',
               }}
             />
+            <button type="button" className="wl-hide-mobile" onMouseDown={e => { e.preventDefault(); openPalette(localQuery.trim()); }} title="Buscar en todo (Ctrl+K)"
+              style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', background: 'var(--bg-hover)', border: '1px solid var(--border-input)', borderRadius: '5px', color: 'var(--text-5)', fontSize: '10.5px', padding: '2px 6px', cursor: 'pointer', fontFamily: 'inherit' }}>
+              Ctrl K
+            </button>
 
             {dropdownOpen && searchResults.length > 0 && (
               <div style={{
@@ -1078,25 +1147,30 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
                     </div>
                   </button>
                 ))}
+                <button type="button" onMouseDown={e => { e.preventDefault(); openPalette(localQuery.trim()); }}
+                  style={{ width: '100%', padding: '9px 14px', background: 'var(--bg-hover)', border: 'none', borderTop: '1px solid var(--border-card)', color: 'var(--accent-2)', fontSize: '12.5px', cursor: 'pointer', textAlign: 'left' }}>
+                  🔍 Buscar «{localQuery.trim()}» en todo (contenido, fichas, cronología…)
+                </button>
               </div>
             )}
           </div>
 
           <div style={{ flex: 1 }} />
 
-          <CampaignSelector current={campaign} />
+          <span className="wl-hide-mobile"><CampaignSelector current={campaign} /></span>
 
           <HeaderLink href={`${base}/fichas`} active={path.startsWith(`${base}/fichas`)} title="Fichas de personaje">
-            <span>📋</span><span>Fichas</span>
+            <span>📋</span><span className="wl-hide-mobile">Fichas</span>
           </HeaderLink>
 
           {isDM && (
             <HeaderLink href={`${base}/nueva`} active={path === `${base}/nueva`} title="Crear una página nueva">
-              <span>＋</span><span>Página</span>
+              <span>＋</span><span className="wl-hide-mobile">Página</span>
             </HeaderLink>
           )}
 
           <NotificationBell />
+          <SearchPalette open={palette.open} initialQuery={palette.query} onClose={() => setPalette({ open: false, query: '' })} ctx={{ campaign, pages, me }} />
 
           {/* Theme picker */}
           <div ref={themeRef} style={{ position: 'relative', flexShrink: 0 }}>
@@ -1204,7 +1278,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
         </header>
 
         {/* Main scrollable content */}
-        <main style={{ flex: 1, overflowY: 'auto', background: 'var(--bg)' }}>
+        <main className="wl-main" style={{ flex: 1, overflowY: 'auto', background: 'var(--bg)' }}>
           {children}
         </main>
       </div>

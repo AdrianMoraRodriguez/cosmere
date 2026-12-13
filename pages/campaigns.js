@@ -117,6 +117,25 @@ export default function CampaignsPage() {
           <Button onClick={() => { setJoinOpen(true); setJoinError(null); }}>🔑 Unirme con un código</Button>
         </div>
 
+        {me.campaigns.length === 0 && (
+          <div style={{
+            marginBottom: '22px', padding: '22px 24px', borderRadius: '14px', background: 'var(--bg-card)',
+            border: '1px solid var(--accent-dim)', display: 'flex', gap: '18px', alignItems: 'center', flexWrap: 'wrap',
+          }}>
+            <div style={{ fontSize: '38px' }}>🎲</div>
+            <div style={{ flex: 1, minWidth: '240px' }}>
+              <div style={{ color: 'var(--text-1)', fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 700 }}>¡Bienvenido/a, {me.username}!</div>
+              <div style={{ color: 'var(--text-4)', fontSize: '14px', marginTop: '4px', lineHeight: 1.5 }}>
+                Si eres el DM, crea tu campaña. Si vas a jugar, pide a tu DM su código de invitación y únete.
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <Button variant="primary" onClick={() => { setCreateOpen(true); setCreateError(null); }}>＋ Crear campaña</Button>
+              <Button onClick={() => { setJoinOpen(true); setJoinError(null); }}>🔑 Tengo un código</Button>
+            </div>
+          </div>
+        )}
+
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '16px' }}>
           {me.campaigns.map(c => <CampaignCard key={c.id} campaign={c} />)}
           <NewCampaignCard onClick={() => { setCreateOpen(true); setCreateError(null); }} />

@@ -9,7 +9,12 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [focusedField, setFocusedField] = useState(null);
+  const [registerOpen, setRegisterOpen] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    fetch('/api/register').then(r => r.json()).then(d => setRegisterOpen(Boolean(d.open))).catch(() => {});
+  }, []);
 
   // A dónde volver tras iniciar sesión (solo rutas internas).
   const next = typeof router.query.next === 'string' && router.query.next.startsWith('/') && !router.query.next.startsWith('//')
@@ -169,7 +174,9 @@ export default function Login() {
           margin: '26px 0 0', textAlign: 'center', color: 'rgba(241,234,216,0.38)',
           fontFamily: BRAND.serif, fontStyle: 'italic', fontSize: '14.5px',
         }}>
-          ¿Aún no tienes cuenta? Pídele al DM una invitación.
+          {registerOpen ? (
+            <>¿Aún no tienes cuenta? <a href="/registro" style={{ color: BRAND.goldLight, fontStyle: 'normal', fontWeight: 600 }}>Créala aquí</a></>
+          ) : '¿Aún no tienes cuenta? Pídele al DM una invitación.'}
         </p>
       </OrnateCard>
 

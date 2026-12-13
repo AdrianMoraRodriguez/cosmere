@@ -16,7 +16,7 @@ async function currentImage(campaignId, username) {
 export default apiHandler({
   GET: async (req, res) => {
     const member = await requireMember(req, req.query.campaign);
-    await sendImage(res, await currentImage(member.campaignId, String(req.query.user || '')));
+    await sendImage(res, await currentImage(member.campaignId, String(req.query.user || '')), { raw: req.query.raw === '1' });
   },
 
   // Solo el DM, para su propio personaje.

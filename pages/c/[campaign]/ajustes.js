@@ -8,6 +8,7 @@ import { api } from '../../../lib/client';
 import { forgetCampaign } from '../../../hooks/useCampaign';
 import ThemeEditor from '../../../components/ThemeEditor';
 import TemplateEditor from '../../../components/sheets/TemplateEditor';
+import BackupCard from '../../../components/BackupCard';
 
 const sectionTitle = { color: 'var(--text-1)', fontSize: '16px', fontWeight: 700, margin: '0 0 14px' };
 
@@ -320,6 +321,7 @@ function Settings({ ctx }) {
       {ctx.isDM && <TemplateEditor ctx={ctx} />}
       <MembersSection ctx={ctx} />
       {ctx.isDM && <InvitesSection ctx={ctx} />}
+      {ctx.isDM && <BackupCard ctx={ctx} />}
       {ctx.isDM && <DangerSection ctx={ctx} />}
     </div>
   );

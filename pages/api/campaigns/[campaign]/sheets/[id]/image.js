@@ -22,7 +22,7 @@ export default apiHandler({
       ).length > 0;
       if (!isMain) throw new HttpError(404, 'Ficha no encontrada');
     }
-    await sendImage(res, sheet.image_url);
+    await sendImage(res, sheet.image_url, { raw: req.query.raw === '1' });
   },
 
   // Cambiar la foto (dueño o DM). Cuerpo = archivo; nombre en X-Filename.

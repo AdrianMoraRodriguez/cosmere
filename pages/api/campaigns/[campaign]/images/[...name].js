@@ -1,6 +1,7 @@
 import { apiHandler, HttpError, requireMember, db, check, escapeLike } from '../../../../../lib/api';
 import { canViewPage, contentForRole, extractImageNames, imageBaseName } from '../../../../../lib/wiki';
 import { imagePath, signedUrl } from '../../../../../lib/storage';
+import { streamFromStorage } from '../../../../../lib/media';
 
 // Sirve una imagen del bucket privado. Un DM ve cualquier imagen de su
 // campaña; un jugador solo las que aparecen en alguna página que puede ver
@@ -38,6 +39,7 @@ export default apiHandler({
       throw new HttpError(404, 'Imagen no encontrada');
     }
 
+    if (req.query.raw === '1') return streamFromStorage(res, imagePath(member.campaignId, name));
     const url = await signedUrl(imagePath(member.campaignId, name), 3600);
     if (!url) throw new HttpError(404, 'Imagen no encontrada');
 

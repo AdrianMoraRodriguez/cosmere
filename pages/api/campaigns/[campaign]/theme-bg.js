@@ -2,6 +2,7 @@
 
 import { apiHandler, HttpError, requireMember, readRawBody, db, check } from '../../../../lib/api';
 import { bucket, mimeFromName, signedUrl } from '../../../../lib/storage';
+import { streamFromStorage } from '../../../../lib/media';
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
@@ -25,6 +26,7 @@ export default apiHandler({
     const member = await requireMember(req, req.query.campaign);
     const themes = await loadThemes(member.campaignId);
     const theme = themes[findTheme(themes, req.query.id)];
+    if (theme.image && req.query.raw === '1') return streamFromStorage(res, theme.image);
     const url = theme.image ? await signedUrl(theme.image, 3600) : null;
     if (!url) throw new HttpError(404, 'Sin imagen de fondo');
     res.setHeader('Cache-Control', 'private, max-age=600');

@@ -9,6 +9,6 @@ export default apiHandler({
       await db().from('users').select('avatar_path').eq('username', String(req.query.username || '')).maybeSingle()
     );
     if (!user?.avatar_path) throw new HttpError(404, 'Sin foto');
-    await sendImage(res, user.avatar_path);
+    await sendImage(res, user.avatar_path, { raw: req.query.raw === '1' });
   },
 });
