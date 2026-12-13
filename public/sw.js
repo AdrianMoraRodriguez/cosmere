@@ -1,5 +1,5 @@
 // Service worker de Arcanum: permite instalar la web como app y recibir
-// notificaciones. No guarda páginas en caché (siempre se ve lo último).
+// notificaciones (v2: icono de barra de estado). No guarda páginas en caché (siempre se ve lo último).
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
@@ -13,7 +13,9 @@ self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification(data.title || 'Arcanum', {
     body: data.body || '',
     icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    // Android pinta el icono pequeño de la barra de estado solo con la forma
+    // (canal alfa): tiene que ser una silueta blanca sobre transparente.
+    badge: '/icons/badge-96.png',
     tag: data.tag,
     renotify: Boolean(data.tag),
     data: { url: data.url || '/' },
