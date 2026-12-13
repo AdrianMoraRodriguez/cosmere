@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { font } from './ui';
-import { getInitials, logout } from '../lib/client';
+import { Avatar, font } from './ui';
+import NotificationBell from './NotificationBell';
+import { BRAND, Emblem } from './brand/Brand';
+import { logout } from '../lib/client';
 
-export function UserMenu({ username, subtitle }) {
+export function UserMenu({ username, subtitle, avatarUrl = null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -32,14 +34,9 @@ export function UserMenu({ username, subtitle }) {
       <button
         onClick={() => setOpen(o => !o)}
         title="Menú de usuario"
-        style={{
-          width: '33px', height: '33px', borderRadius: '50%', flexShrink: 0,
-          background: 'linear-gradient(135deg, var(--accent-dim) 0%, #1a3a8a 100%)',
-          border: '1.5px solid var(--accent)', color: '#e2e8f0', fontWeight: 700, fontSize: '12px',
-          cursor: 'pointer', fontFamily: font,
-        }}
+        style={{ padding: 0, background: 'none', border: 'none', cursor: 'pointer', borderRadius: '50%' }}
       >
-        {getInitials(username)}
+        <Avatar name={username} url={avatarUrl} size={33} ring />
       </button>
       {open && (
         <div style={{
@@ -58,20 +55,24 @@ export function UserMenu({ username, subtitle }) {
   );
 }
 
-export default function AppHeader({ username, title = 'Tus campañas' }) {
+export default function AppHeader({ username, avatarUrl = null, title = 'Tus campañas' }) {
   return (
     <header style={{
       display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px',
       background: 'var(--bg-header)', borderBottom: '1px solid var(--border-card)', fontFamily: font,
     }}>
-      <Link href="/campaigns" style={{ textDecoration: 'none' }}>
-        <div style={{ color: 'var(--logo-color)', fontWeight: 700, fontSize: '12.5px', letterSpacing: '0.07em', textTransform: 'uppercase' }}>
-          Wiki de rol
-        </div>
-        <div style={{ color: 'var(--text-7)', fontSize: '10.5px', marginTop: '2px' }}>{title}</div>
+      <Link href="/campaigns" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Emblem size={30} number="" glow={false} />
+        <span>
+          <div style={{ color: 'var(--logo-color)', fontFamily: BRAND.display, fontWeight: 700, fontSize: '14px', letterSpacing: '0.16em', textTransform: 'uppercase' }}>
+            {BRAND.name}
+          </div>
+          <div style={{ color: 'var(--text-7)', fontSize: '10.5px', marginTop: '1px' }}>{title}</div>
+        </span>
       </Link>
       <div style={{ flex: 1 }} />
-      {username && <UserMenu username={username} />}
+      {username && <NotificationBell />}
+      {username && <UserMenu username={username} avatarUrl={avatarUrl} />}
     </header>
   );
 }

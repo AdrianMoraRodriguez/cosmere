@@ -102,7 +102,7 @@ export default function CampaignsPage() {
 
   return (
     <div style={{ minHeight: '100vh', fontFamily: font }}>
-      <AppHeader username={me.username} />
+      <AppHeader username={me.username} avatarUrl={me.avatarUrl} />
 
       <main style={{ maxWidth: '1100px', margin: '0 auto', padding: '36px 24px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', marginBottom: '28px' }}>

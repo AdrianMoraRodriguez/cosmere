@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useState, useEffect, useRef } from 'react';
-import { useTheme, THEMES } from '../hooks/useTheme';
+import { useCampaignTheme } from '../hooks/useTheme';
+import { PRESETS, campaignThemeKey, swatch } from '../lib/themes';
 import CampaignSelector from './CampaignSelector';
 import { UserMenu } from './AppHeader';
+import NotificationBell from './NotificationBell';
 import { campaignBase, encodeWikiSlug, wikiHref } from '../lib/wiki';
 
 export { encodeWikiSlug };
@@ -14,6 +16,33 @@ function HomeIcon() {
   return (
     <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+    </svg>
+  );
+}
+
+function TimelineIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6 3v18M6 6h9l-2 2.5L15 11H6M6 14h11l-2 2.5 2 2.5H6" />
+    </svg>
+  );
+}
+
+function DiceIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinejoin="round" d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.3z" />
+      <path strokeLinejoin="round" d="M12 7.5l4 7h-8z" />
+      <path strokeLinecap="round" d="M12 2.5v5M20.5 7.3L16 14.5M3.5 7.3L8 14.5M8 14.5l-4.5 2.2M16 14.5l4.5 2.2M8 14.5l4 7M16 14.5l-4 7" />
+    </svg>
+  );
+}
+
+function GraphIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+      <circle cx="6" cy="6" r="2.2" /><circle cx="18" cy="7" r="2.2" /><circle cx="12" cy="17" r="2.6" /><circle cx="4.5" cy="16" r="1.6" />
+      <path strokeLinecap="round" d="M8 6.5l7.8.4M7 8l3.8 7M16.9 9l-3.6 6M6 15.8l3.4.7" />
     </svg>
   );
 }
@@ -640,6 +669,9 @@ const PAGE_META = {
 
 const ICON_MAP = {
   home:      HomeIcon,
+  timeline:  TimelineIcon,
+  graph:     GraphIcon,
+  dice:      DiceIcon,
   users:     UsersIcon,
   person:    PersonIcon,
   book:      BookIcon,
@@ -691,7 +723,7 @@ function SectionLabel({ children }) {
   );
 }
 
-function NavItem({ href, iconKey, label, active, hasSpoilers }) {
+function NavItem({ href, iconKey, label, active }) {
   const Icon = ICON_MAP[iconKey] || PageIcon;
   return (
     <Link href={href} style={{
@@ -713,14 +745,6 @@ function NavItem({ href, iconKey, label, active, hasSpoilers }) {
         <Icon />
       </span>
       <span style={{ flex: 1, lineHeight: 1.3 }}>{label}</span>
-      {hasSpoilers && (
-        <span style={{
-          width: '6px', height: '6px',
-          borderRadius: '50%',
-          background: '#f59e0b',
-          flexShrink: 0,
-        }} />
-      )}
     </Link>
   );
 }
@@ -753,16 +777,25 @@ function VisibilityTag({ page }) {
 
 // ─── Main layout ──────────────────────────────────────────────────────────────
 
-export default function WikiLayout({ campaign, me, pages = [], children, searchTerm, onSearch }) {
+export default function WikiLayout({ campaign, me, members = [], pages = [], children, searchTerm, onSearch }) {
   const router = useRouter();
   const base = campaignBase(campaign.id);
   const isDM = me.role === 'dm';
   const isWikiHome = router.asPath.split('?')[0] === `${base}/wiki`;
-  const { theme, setTheme } = useTheme();
+  const { choice: theme, setChoice: setTheme } = useCampaignTheme(campaign);
+  // Opciones del selector: Arcanum, los de esta campaña y el resto de generales.
+  const presetOptions = Object.entries(PRESETS).map(([key, t]) => [key, { name: t.name, swatchGradient: swatch(t), group: t.group }]);
+  const themeOptions = [
+    presetOptions[0],
+    ...(campaign.themes || []).map(t => [campaignThemeKey(t.id), { name: t.name, swatchGradient: swatch(t), group: 'De esta campaña' }]),
+    ...presetOptions.slice(1),
+  ];
+  const THEMES = Object.fromEntries(themeOptions);
   const [themeOpen, setThemeOpen] = useState(false);
   const themeRef = useRef(null);
 
   const indexPages = pages.filter(p => p.is_index);
+  const favoritePages = (me.favorites || []).map(slug => pages.find(p => p.slug === slug)).filter(Boolean);
   const mainPages = indexPages.filter(isMainIndexPage);
   const morePages = indexPages.filter(p => !isMainIndexPage(p));
   const conflicts = isDM ? pages.filter(p => p.conflict) : [];
@@ -815,7 +848,7 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
     }
   }
 
-  const path = router.asPath.split('?')[0];
+  const path = router.asPath.split(/[?#]/)[0];
 
   return (
     <div style={{
@@ -865,6 +898,19 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
         <nav style={{ flex: 1, overflowY: 'auto', padding: '6px 8px 16px' }}>
           <SectionLabel>Inicio</SectionLabel>
           <NavItem href={`${base}/wiki`} iconKey="home" label="Todas las páginas" active={isWikiHome} />
+          <NavItem href={`${base}/cronologia`} iconKey="timeline" label="Cronología" active={path === `${base}/cronologia`} />
+          <NavItem href={`${base}/grafo`} iconKey="graph" label="Grafo" active={path === `${base}/grafo`} />
+          <NavItem href={`${base}/tablas`} iconKey="dice" label={isDM ? 'Herramientas del DM' : 'Tablas aleatorias'} active={path === `${base}/tablas`} />
+
+          {favoritePages.length > 0 && (
+            <>
+              <SectionLabel>Favoritos</SectionLabel>
+              {favoritePages.map(page => (
+                <NavItem key={page.slug} href={wikiHref(campaign.id, page.slug)} iconKey="star" label={page.title}
+                  active={path === wikiHref(campaign.id, page.slug)} />
+              ))}
+            </>
+          )}
 
           {mainPages.length > 0 && (
             <>
@@ -876,7 +922,6 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
                   iconKey={getPageMeta(page).iconKey}
                   label={page.title}
                   active={checkActive(page.slug)}
-                  hasSpoilers={page.spoilers}
                 />
               ))}
             </>
@@ -892,7 +937,6 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
                   iconKey={getPageMeta(page).iconKey}
                   label={page.title}
                   active={checkActive(page.slug)}
-                  hasSpoilers={page.spoilers}
                 />
               ))}
             </>
@@ -917,9 +961,15 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
         {/* Pie de la barra lateral */}
         <div style={{ padding: '8px', borderTop: '1px solid var(--border)' }}>
           <NavItem
+            href={`${base}/participantes`}
+            iconKey="users"
+            label="Participantes"
+            active={path.startsWith(`${base}/participantes`) || path.startsWith(`${base}/perfil`)}
+          />
+          <NavItem
             href={`${base}/ajustes`}
-            iconKey={isDM ? 'gear' : 'users'}
-            label={isDM ? 'Ajustes de la campaña' : 'Miembros'}
+            iconKey="gear"
+            label={isDM ? 'Ajustes de la campaña' : 'Ajustes'}
             active={path === `${base}/ajustes`}
           />
         </div>
@@ -1046,6 +1096,8 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
             </HeaderLink>
           )}
 
+          <NotificationBell />
+
           {/* Theme picker */}
           <div ref={themeRef} style={{ position: 'relative', flexShrink: 0 }}>
             <button
@@ -1071,7 +1123,7 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
               <span style={{
                 width: '16px', height: '16px',
                 borderRadius: '4px',
-                background: THEMES[theme]?.swatchGradient || THEMES.caminapiedras.swatchGradient,
+                background: THEMES[theme]?.swatchGradient || THEMES.arcanum.swatchGradient,
                 flexShrink: 0,
               }} />
               <svg width="10" height="7" viewBox="0 0 10 7" fill="none" style={{ opacity: 0.6, transition: 'transform 0.15s', transform: themeOpen ? 'rotate(180deg)' : 'none' }}>
@@ -1090,11 +1142,18 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
                 borderRadius: '10px',
                 boxShadow: '0 16px 48px rgba(0,0,0,0.6)',
                 backdropFilter: 'blur(20px)',
-                overflow: 'hidden',
+                overflowY: 'auto',
+                maxHeight: 'min(72vh, 560px)',
                 zIndex: 300,
                 padding: '4px',
               }}>
-                {Object.entries(THEMES).map(([key, t]) => (
+                {themeOptions.map(([key, t], i) => (
+                  <div key={key}>
+                  {(i === 0 || t.group !== themeOptions[i - 1][1].group) && (
+                    <div style={{ padding: '8px 10px 4px', color: 'var(--text-6)', fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', borderTop: i > 0 ? '1px solid var(--border)' : 'none', marginTop: i > 0 ? '4px' : 0 }}>
+                      {t.group}
+                    </div>
+                  )}
                   <button
                     key={key}
                     onMouseDown={e => { e.preventDefault(); setTheme(key); setThemeOpen(false); }}
@@ -1135,12 +1194,13 @@ export default function WikiLayout({ campaign, me, pages = [], children, searchT
                       </svg>
                     )}
                   </button>
+                  </div>
                 ))}
               </div>
             )}
           </div>
 
-          <UserMenu username={me.username} subtitle={isDM ? 'Dungeon Master' : 'Jugador'} />
+          <UserMenu username={me.username} subtitle={isDM ? 'Dungeon Master' : 'Jugador'} avatarUrl={members.find(m => m.username === me.username)?.avatarUrl} />
         </header>
 
         {/* Main scrollable content */}

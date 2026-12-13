@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import AppHeader from '../components/AppHeader';
 import { Badge, Button, Card, ErrorText, Input, Label, Loading, copyToClipboard, font } from '../components/ui';
 import { api } from '../lib/client';
+import ImagePicker from '../components/ImagePicker';
+import AppSettingsCard from '../components/AppSettingsCard';
 
 function PasswordCard() {
   const [current, setCurrent] = useState('');
@@ -111,10 +113,16 @@ export default function AccountPage() {
   if (!me) return <Loading />;
   return (
     <div style={{ minHeight: '100vh', fontFamily: font }}>
-      <AppHeader username={me.username} title="Mi cuenta" />
+      <AppHeader username={me.username} avatarUrl={me.avatarUrl} title="Mi cuenta" />
       <main style={{ maxWidth: '720px', margin: '0 auto', padding: '36px 24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
         <h1 style={{ color: 'var(--text-1)', fontSize: '26px', fontWeight: 700, margin: 0 }}>Mi cuenta</h1>
         <p style={{ color: 'var(--text-5)', fontSize: '14px', margin: '-8px 0 0' }}>Usuario: <strong style={{ color: 'var(--text-2)' }}>{me.username}</strong></p>
+        <Card>
+          <h2 style={{ color: 'var(--text-1)', fontSize: '16px', margin: '0 0 6px' }}>Foto de perfil</h2>
+          <p style={{ color: 'var(--text-5)', fontSize: '13px', margin: '0 0 14px' }}>Sale en los mensajes, en Participantes y en tu perfil de cada campaña.</p>
+          <ImagePicker url={me.avatarUrl} name={me.username} uploadUrl="/api/me/avatar" onDone={load} size={80} />
+        </Card>
+        <AppSettingsCard />
         <PasswordCard />
         <TelegramCard linked={me.telegramLinked} onChange={() => { load(); }} />
       </main>

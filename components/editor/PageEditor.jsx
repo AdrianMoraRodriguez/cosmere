@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Toolbar from './Toolbar';
+import { BUILTIN_TEMPLATES, TEMPLATE_FOLDER, fillTemplate, isTemplatePage } from '../../lib/pageTemplates';
 import FolderPicker from './FolderPicker';
 import { Badge, Button, ErrorText, Input, Label, Modal } from '../ui';
 import { api } from '../../lib/client';
@@ -90,6 +91,40 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
   const editorRef = useRef(null);
   const fileRef = useRef(null);
 
+  // Plantillas: las de siempre y las páginas de la carpeta "Plantillas/".
+  const customTemplates = pages.filter(p => isTemplatePage(p.slug));
+  const [templateNote, setTemplateNote] = useState(null);
+  const applyTemplate = async value => {
+    if (!value) return;
+    let text = '';
+    if (value.startsWith('page:')) {
+      try {
+        const page = await api(`${apiBase}/wiki-page?slug=${encodeURIComponent(value.slice(5))}&raw=1`);
+        text = page.content || '';
+      } catch (err) { setTemplateNote(`No se pudo cargar la plantilla: ${err.message}`); return; }
+    } else {
+      text = BUILTIN_TEMPLATES.find(t => t.id === value)?.content || '';
+    }
+    text = fillTemplate(text, { title: title.trim() });
+    const current = editorRef.current?.getValue() ?? contentRef.current;
+    if (!current.trim()) {
+      // Página vacía: la plantilla es el contenido.
+      contentRef.current = text;
+      setInitialContent(text);
+      setEditorKey(k => k + 1);
+    } else {
+      // Ya hay texto: se inserta donde esté el cursor.
+      const view = editorRef.current?.view;
+      if (view) {
+        const { from, to } = view.state.selection.main;
+        view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length } });
+        view.focus();
+      }
+    }
+    setDirty(true);
+    setTemplateNote(null);
+  };
+
   const queryFolder = typeof router.query.carpeta === 'string' ? router.query.carpeta.replace(/\/+$/, '') : '';
   const [pickedFolder, setPickedFolder] = useState(null);
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
@@ -136,6 +171,18 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
   }, [apiBase, editSlug]);
 
   useEffect(() => { if (!isNew && editSlug) load(); }, [isNew, editSlug, load]);
+
+  // ?borrador=1: página nueva con título y contenido preparados (p. ej. desde el generador de PNJ).
+  useEffect(() => {
+    if (!isNew || router.query.borrador !== '1') return;
+    try {
+      const draft = JSON.parse(sessionStorage.getItem('arcanum-draft') || 'null');
+      if (!draft) return;
+      sessionStorage.removeItem('arcanum-draft');
+      if (draft.title) setTitle(draft.title);
+      if (draft.content) { contentRef.current = draft.content; setInitialContent(draft.content); setEditorKey(k => k + 1); setDirty(true); }
+    } catch { /* sin borrador */ }
+  }, [isNew, router.query.borrador]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // En una página nueva, la ruta sigue al título hasta que la toques.
   useEffect(() => {
@@ -359,6 +406,26 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
 
       {meta?.conflictData && <ConflictPanel conflictData={meta.conflictData} onResolve={resolveConflict} busy={saving} />}
       <ErrorText>{error}</ErrorText>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <select value="" onChange={e => { applyTemplate(e.target.value); e.target.value = ''; }}
+          title="Rellena la página con una plantilla (si ya hay texto, se inserta donde esté el cursor)"
+          style={{ background: 'var(--bg-input)', border: '1px solid var(--border-input)', borderRadius: '8px', padding: '6px 10px', color: 'var(--text-2)', fontSize: '13px', cursor: 'pointer' }}>
+          <option value="">📄 Usar plantilla…</option>
+          <optgroup label="Plantillas">
+            {BUILTIN_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </optgroup>
+          {customTemplates.length > 0 && (
+            <optgroup label={`Tus plantillas (${TEMPLATE_FOLDER}/)`}>
+              {customTemplates.map(p => <option key={p.slug} value={`page:${p.slug}`}>{p.title}</option>)}
+            </optgroup>
+          )}
+        </select>
+        <span style={{ color: 'var(--text-6)', fontSize: '11.5px' }}>
+          Crea tus propias plantillas como páginas dentro de la carpeta «{TEMPLATE_FOLDER}». Puedes usar {'{{title}}'} y {'{{date}}'}.
+        </span>
+        {templateNote && <span style={{ color: '#fca5a5', fontSize: '12px' }}>{templateNote}</span>}
+      </div>
 
       <Toolbar editorRef={editorRef} onPickImage={pickImage} fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(f => !f)} />
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFilePicked} />

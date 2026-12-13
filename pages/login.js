@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { BRAND, BrandScreen, Divider, Emblem, OrnateCard, Wordmark } from '../components/brand/Brand';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -45,64 +47,52 @@ export default function Login() {
     }
   };
 
+  const disabled = loading || !username || !password;
+
+  const label = {
+    color: BRAND.gold, fontFamily: BRAND.display, fontSize: '11px', fontWeight: 600,
+    letterSpacing: '0.18em', textTransform: 'uppercase',
+  };
   const inputStyle = (field) => ({
     width: '100%',
-    padding: '10px 14px',
-    background: 'var(--bg-input)',
-    border: `1px solid ${focusedField === field ? 'var(--accent)' : 'var(--border-input)'}`,
-    borderRadius: '8px',
-    color: 'var(--text-2)',
-    fontSize: '14px',
+    padding: '11px 14px',
+    background: 'rgba(5,4,9,0.65)',
+    border: `1px solid ${focusedField === field ? BRAND.gold : 'rgba(217,180,90,0.22)'}`,
+    borderRadius: '4px',
+    color: '#f1ead8',
+    fontSize: '15px',
     outline: 'none',
     transition: 'border-color 0.2s, box-shadow 0.2s',
-    boxShadow: focusedField === field ? '0 0 0 3px rgba(255,255,255,0.08)' : 'none',
+    boxShadow: focusedField === field ? '0 0 0 3px rgba(217,180,90,0.12), 0 0 18px rgba(123,75,196,0.25)' : 'none',
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   });
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    }}>
-      {/* Card */}
-      <div style={{
-        position: 'relative',
-        background: 'var(--bg-panel)',
-        border: '1px solid var(--border)',
-        backdropFilter: 'blur(20px)',
-        borderRadius: '16px',
-        padding: '40px 36px',
-        width: '100%',
-        maxWidth: '400px',
-        margin: '0 16px',
-        boxShadow: '0 24px 64px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.04)',
-      }}>
+    <BrandScreen>
+      <Head><title>{`Entrar · ${BRAND.name}`}</title></Head>
 
-        {/* Logo & title */}
-        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <div style={{ fontSize: '36px', marginBottom: '12px', lineHeight: 1 }}>🌩️</div>
-          <h1 style={{ margin: 0, color: 'var(--text-1)', fontSize: '22px', fontWeight: '700', letterSpacing: '-0.01em' }}>
-            Wiki del Cosmere
-          </h1>
-          <p style={{ margin: '6px 0 0', color: 'var(--text-6)', fontSize: '13px', fontWeight: '500' }}>
-            Tus campañas de rol
+      <OrnateCard width={410}>
+        {/* Emblema y nombre */}
+        <div style={{ textAlign: 'center', marginBottom: '26px' }}>
+          <Emblem size={78} style={{ display: 'block', margin: '0 auto 16px' }} />
+          <div><Wordmark size={34} /></div>
+          <p style={{
+            margin: '10px 0 0', color: 'rgba(241,234,216,0.62)', fontFamily: BRAND.serif,
+            fontStyle: 'italic', fontSize: '17px',
+          }}>
+            {BRAND.tagline}
           </p>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <Divider style={{ marginBottom: '24px' }} />
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ color: 'var(--accent-2)', fontSize: '12px', fontWeight: '600', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-              Usuario
-            </label>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+            <label htmlFor="username" style={label}>Usuario</label>
             <input
               id="username"
               type="text"
-              placeholder="Tu usuario"
+              placeholder="Tu nombre de aventurero"
               value={username}
               onChange={e => setUsername(e.target.value)}
               onFocus={() => setFocusedField('username')}
@@ -110,13 +100,12 @@ export default function Login() {
               disabled={loading}
               style={inputStyle('username')}
               autoComplete="username"
+              autoFocus
             />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ color: 'var(--accent-2)', fontSize: '12px', fontWeight: '600', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-              Contraseña
-            </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+            <label htmlFor="password" style={label}>Contraseña</label>
             <input
               id="password"
               type="password"
@@ -131,71 +120,64 @@ export default function Login() {
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={loading || !username || !password}
-            style={{
-              marginTop: '4px',
-              padding: '11px',
-              background: loading || !username || !password
-                ? 'var(--btn-disabled-bg)'
-                : 'var(--accent)',
-              border: '1px solid',
-              borderColor: loading || !username || !password ? 'var(--border)' : 'var(--accent)',
-              borderRadius: '8px',
-              color: loading || !username || !password ? 'var(--btn-disabled-text)' : '#ffffff',
-              fontSize: '14px',
-              fontWeight: '600',
-              cursor: loading || !username || !password ? 'not-allowed' : 'pointer',
-              transition: 'all 0.2s',
-              letterSpacing: '0.02em',
-            }}
-            onMouseEnter={e => {
-              if (!loading && username && password) {
-                e.currentTarget.style.opacity = '0.85';
-                e.currentTarget.style.transform = 'translateY(-1px)';
-              }
-            }}
-            onMouseLeave={e => {
-              e.currentTarget.style.opacity = '1';
-              e.currentTarget.style.transform = 'translateY(0)';
-            }}
-          >
-            {loading ? 'Entrando...' : 'Entrar'}
-          </button>
-
           {error && (
-            <div style={{
-              background: 'rgba(239,68,68,0.1)',
-              border: '1px solid rgba(239,68,68,0.25)',
-              borderRadius: '8px',
-              padding: '10px 14px',
-              color: '#f87171',
-              fontSize: '13px',
-              textAlign: 'center',
+            <div role="alert" style={{
+              background: 'rgba(150,20,30,0.18)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: '4px',
+              padding: '10px 14px', color: '#fca5a5', fontSize: '13px', textAlign: 'center',
             }}>
               {error}
             </div>
           )}
+
+          <button
+            type="submit"
+            disabled={disabled}
+            style={{
+              marginTop: '6px',
+              padding: '12px',
+              background: disabled
+                ? 'rgba(217,180,90,0.08)'
+                : `linear-gradient(180deg, ${BRAND.goldLight} 0%, ${BRAND.gold} 45%, ${BRAND.goldDark} 100%)`,
+              border: `1px solid ${disabled ? 'rgba(217,180,90,0.2)' : BRAND.goldLight}`,
+              borderRadius: '4px',
+              color: disabled ? 'rgba(217,180,90,0.45)' : '#1a1206',
+              fontFamily: BRAND.display,
+              fontSize: '14px',
+              fontWeight: 700,
+              letterSpacing: '0.22em',
+              textTransform: 'uppercase',
+              cursor: disabled ? 'not-allowed' : 'pointer',
+              transition: 'transform 0.15s, box-shadow 0.2s',
+              boxShadow: disabled ? 'none' : '0 6px 24px rgba(217,180,90,0.25), inset 0 1px 0 rgba(255,255,255,0.5)',
+            }}
+            onMouseEnter={e => {
+              if (!disabled) {
+                e.currentTarget.style.transform = 'translateY(-1px)';
+                e.currentTarget.style.boxShadow = '0 8px 32px rgba(217,180,90,0.4), 0 0 24px rgba(123,75,196,0.35), inset 0 1px 0 rgba(255,255,255,0.5)';
+              }
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.transform = 'translateY(0)';
+              if (!disabled) e.currentTarget.style.boxShadow = '0 6px 24px rgba(217,180,90,0.25), inset 0 1px 0 rgba(255,255,255,0.5)';
+            }}
+          >
+            {loading ? 'Abriendo el grimorio…' : 'Entrar'}
+          </button>
         </form>
 
-        {/* Oath */}
-        <div style={{
-          marginTop: '32px',
-          paddingTop: '24px',
-          borderTop: '1px solid var(--border)',
-          textAlign: 'center',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '4px',
+        <p style={{
+          margin: '26px 0 0', textAlign: 'center', color: 'rgba(241,234,216,0.38)',
+          fontFamily: BRAND.serif, fontStyle: 'italic', fontSize: '14.5px',
         }}>
-          {['Vida antes que Muerte', 'Fuerza antes que Debilidad', 'Viaje antes que Destino'].map(line => (
-            <p key={line} style={{ margin: 0, color: 'var(--text-7)', fontSize: '12px', fontStyle: 'italic', letterSpacing: '0.02em' }}>
-              {line}
-            </p>
-          ))}
-        </div>
+          ¿Aún no tienes cuenta? Pídele al DM una invitación.
+        </p>
+      </OrnateCard>
+
+      <div style={{
+        color: 'rgba(217,180,90,0.6)', fontFamily: BRAND.display, fontSize: '11px', letterSpacing: '0.3em', textTransform: 'uppercase',
+      }}>
+        Que los dados te sean propicios
       </div>
-    </div>
+    </BrandScreen>
   );
 }

@@ -46,6 +46,17 @@ export default apiHandler({
       });
     }
 
+    // Si el DM la reveló desde la web, no se vuelve a ocultar (igual que en sync_obsidian.py).
+    if (keep === 'obsidian' && page.revealed_at && update.visibility) {
+      const rank = { dm: 0, players: 1, all: 2 };
+      if ((rank[page.visibility] ?? 0) > (rank[update.visibility] ?? 0)) {
+        update.visibility = page.visibility;
+        update.allowed_users = page.allowed_users || [];
+      } else if (page.visibility === 'players' && update.visibility === 'players') {
+        update.allowed_users = [...new Set([...(update.allowed_users || []), ...(page.allowed_users || [])])];
+      }
+    }
+
     check(await db().from('pages').update(update).eq('id', page.id));
     res.status(200).json({ ok: true });
   },

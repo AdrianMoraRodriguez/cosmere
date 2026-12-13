@@ -1,10 +1,11 @@
 import { db, check, findUserByName } from '../../../lib/api';
-import { escapeHtml, notifyNewMessage, sendTelegramMessage } from '../../../lib/telegram';
+import { escapeHtml, sendTelegramMessage } from '../../../lib/telegram';
+import { conversationLabel, pairKey, postMessage, requireConversation } from '../../../lib/conversations';
 
 // Bot de Telegram.
 //   /vincular CODIGO   → enlaza tu cuenta (el código se saca en la web: Campañas → Telegram)
 //   /reply_Usuario     → (en la línea siguiente, el texto) responde a ese usuario
-//   texto normal       → responde a la última persona que te escribió
+//   texto normal       → responde en la última conversación (privada o de grupo) donde te escribieron
 //
 // Seguridad: si TELEGRAM_WEBHOOK_SECRET está configurado, solo se aceptan
 // peticiones que traigan ese secreto (Telegram lo manda en una cabecera si
@@ -18,7 +19,7 @@ const HELP = [
   '/vincular TU_CODIGO',
   '',
   '<b>Responder mensajes</b>',
-  '• Escribe aquí y se manda a la última persona que te escribió.',
+  '• Escribe aquí y se manda a la última conversación donde te escribieron (si es un grupo, a todo el grupo).',
   '• O elige a quién: /reply_Usuario y en la línea siguiente tu mensaje.',
   '',
   '/desvincular — deja de recibir mensajes aquí',
@@ -31,22 +32,20 @@ async function linkedUsername(telegramId) {
   return row?.username || null;
 }
 
-// Guarda el mensaje y avisa al destinatario. Comprueba que ambos siguen en la campaña.
-async function deliver({ campaignId, sender, recipient, text }) {
-  const members = check(
-    await db().from('campaign_members').select('username')
-      .eq('campaign_id', campaignId).in('username', [sender, recipient])
+// Guarda el mensaje en la conversación y avisa al resto. Comprueba que
+// quien escribe sigue en la campaña.
+async function deliver({ campaignId, conversationId, sender, text }) {
+  const stillMember = check(
+    await db().from('campaign_members').select('username').eq('campaign_id', campaignId).eq('username', sender).maybeSingle()
   );
-  if (members.length < 2) return 'Ya no compartís esa campaña.';
-
-  check(
-    await db().from('dm_messages').insert({
-      campaign_id: campaignId, sender_username: sender, recipient_username: recipient, message: text,
-    })
-  );
-  const campaign = check(await db().from('campaigns').select('name').eq('id', campaignId).single());
-  await notifyNewMessage({ campaignName: campaign.name, sender, recipient, message: text });
-  return null;
+  if (!stillMember) return { error: 'Ya no estás en esa campaña.' };
+  try {
+    const conv = await requireConversation(campaignId, conversationId, sender);
+    await postMessage(conv, sender, text);
+    return { label: conversationLabel(conv, sender) };
+  } catch {
+    return { error: 'Esa conversación ya no existe o ya no estás en ella.' };
+  }
 }
 
 async function handleText(chatId, telegramId, text) {
@@ -93,46 +92,49 @@ async function handleText(chatId, telegramId, text) {
     if (target === me) {
       return sendTelegramMessage(chatId, '⚠️ No puedes responderte a ti mismo.');
     }
-    const last = check(
-      await db()
-        .from('dm_messages')
-        .select('campaign_id')
-        .in('sender_username', [me, target])
-        .in('recipient_username', [me, target])
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
+    // La conversación privada con esa persona con actividad más reciente.
+    const convs = check(
+      await db().from('conversations').select('id, campaign_id').eq('pair_key', pairKey(me, target))
     );
-    if (!last) {
+    const latest = convs.length
+      ? check(
+        await db().from('messages').select('conversation_id, created_at')
+          .in('conversation_id', convs.map(c => c.id)).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      )
+      : null;
+    const conv = latest ? convs.find(c => c.id === latest.conversation_id) : convs[0];
+    if (!conv) {
       return sendTelegramMessage(chatId, `⚠️ No tienes ninguna conversación con ${escapeHtml(target)}. Escríbele primero desde la web.`);
     }
-    const error = await deliver({ campaignId: last.campaign_id, sender: me, recipient: target, text: body });
-    return sendTelegramMessage(chatId, error ? `❌ ${escapeHtml(error)}` : `✅ Enviado a ${escapeHtml(target)}`);
+    const result = await deliver({ campaignId: conv.campaign_id, conversationId: conv.id, sender: me, text: body });
+    return sendTelegramMessage(chatId, result.error ? `❌ ${escapeHtml(result.error)}` : `✅ Enviado a ${escapeHtml(target)}`);
   }
 
   if (trimmed.startsWith('/')) {
     return sendTelegramMessage(chatId, '🤔 No conozco ese comando.\n\n' + HELP);
   }
 
-  // Texto normal → a quien te escribió por última vez.
-  const lastReceived = check(
-    await db()
-      .from('dm_messages')
-      .select('campaign_id, sender_username')
-      .eq('recipient_username', me)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-  );
+  // Texto normal → a la última conversación donde alguien te escribió.
+  const mine = check(await db().from('conversation_members').select('conversation_id').eq('username', me));
+  const lastReceived = mine.length
+    ? check(
+      await db().from('messages').select('conversation_id, sender_username')
+        .in('conversation_id', mine.map(m => m.conversation_id)).neq('sender_username', me)
+        .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    )
+    : null;
   if (!lastReceived) {
     return sendTelegramMessage(chatId, '⚠️ Nadie te ha escrito todavía. Usa /reply_Usuario o escribe desde la web.');
   }
-  const error = await deliver({
-    campaignId: lastReceived.campaign_id, sender: me, recipient: lastReceived.sender_username, text: trimmed,
+  const conv = check(
+    await db().from('conversations').select('campaign_id').eq('id', lastReceived.conversation_id).single()
+  );
+  const result = await deliver({
+    campaignId: conv.campaign_id, conversationId: lastReceived.conversation_id, sender: me, text: trimmed,
   });
   return sendTelegramMessage(
     chatId,
-    error ? `❌ ${escapeHtml(error)}` : `✅ Enviado a ${escapeHtml(lastReceived.sender_username)}`
+    result.error ? `❌ ${escapeHtml(result.error)}` : `✅ Enviado a ${escapeHtml(result.label)}`
   );
 }
 

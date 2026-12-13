@@ -86,6 +86,15 @@ export default apiHandler({
       await db().from('campaign_members').delete()
         .eq('campaign_id', member.campaignId).eq('username', username)
     );
+    // Sale también de los grupos de mensajes de la campaña (para que no le
+    // sigan llegando avisos). Las conversaciones privadas se quedan como estaban.
+    const groups = check(
+      await db().from('conversations').select('id').eq('campaign_id', member.campaignId).eq('is_group', true)
+    );
+    if (groups.length) {
+      check(await db().from('conversation_members').delete()
+        .eq('username', username).in('conversation_id', groups.map(g => g.id)));
+    }
     res.status(200).json({ ok: true });
   },
 });

@@ -6,6 +6,8 @@ import {
 } from '../../../components/ui';
 import { api } from '../../../lib/client';
 import { forgetCampaign } from '../../../hooks/useCampaign';
+import ThemeEditor from '../../../components/ThemeEditor';
+import TemplateEditor from '../../../components/sheets/TemplateEditor';
 
 const sectionTitle = { color: 'var(--text-1)', fontSize: '16px', fontWeight: 700, margin: '0 0 14px' };
 
@@ -301,9 +303,9 @@ function Settings({ ctx }) {
   const router = useRouter();
   const isNew = router.query.nueva === '1';
   return (
-    <div style={{ padding: '32px 36px', maxWidth: '820px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+    <div style={{ padding: '32px 36px', maxWidth: '980px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <h1 style={{ color: 'var(--text-1)', fontSize: '24px', fontWeight: 700, margin: 0 }}>
-        {ctx.isDM ? 'Ajustes de la campaña' : 'Miembros'}
+        {ctx.isDM ? 'Ajustes de la campaña' : 'Ajustes'}
       </h1>
       {isNew && ctx.isDM && (
         <div style={{
@@ -314,6 +316,8 @@ function Settings({ ctx }) {
         </div>
       )}
       {ctx.isDM && <GeneralSection ctx={ctx} />}
+      {ctx.isDM && <ThemeEditor ctx={ctx} />}
+      {ctx.isDM && <TemplateEditor ctx={ctx} />}
       <MembersSection ctx={ctx} />
       {ctx.isDM && <InvitesSection ctx={ctx} />}
       {ctx.isDM && <DangerSection ctx={ctx} />}

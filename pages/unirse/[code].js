@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
-import { Button, Card, ErrorText, Input, Label, Loading, RoleBadge, Screen, font } from '../../components/ui';
+import { Button, ErrorText, Input, Label, RoleBadge, font } from '../../components/ui';
+import { BRAND, BrandScreen, Emblem, OrnateCard, Wordmark, goldButton } from '../../components/brand/Brand';
 import { api } from '../../lib/client';
 
 // Página del enlace de invitación: /unirse/CODIGO
@@ -65,14 +66,21 @@ export default function JoinPage() {
 
   if (loadError) {
     return (
-      <Screen>
-        <div style={{ fontSize: '40px' }}>🔒</div>
+      <BrandScreen>
+        <Emblem size={64} number="?" />
         <div style={{ color: 'var(--text-1)', fontSize: '18px', fontWeight: 700 }}>{loadError}</div>
-        <Link href="/campaigns" style={{ color: 'var(--accent-2)', fontSize: '14px' }}>Ir a mis campañas</Link>
-      </Screen>
+        <Link href="/campaigns" style={{ color: BRAND.goldLight, fontSize: '14px' }}>Ir a mis campañas</Link>
+      </BrandScreen>
     );
   }
-  if (!invite) return <Loading />;
+  if (!invite) {
+    return (
+      <BrandScreen>
+        <Emblem size={64} number="" />
+        <div style={{ color: BRAND.gold, fontFamily: BRAND.serif, fontStyle: 'italic', fontSize: '17px' }}>Descifrando la invitación…</div>
+      </BrandScreen>
+    );
+  }
 
   const tab = active => ({
     flex: 1, padding: '9px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontFamily: font,
@@ -82,18 +90,22 @@ export default function JoinPage() {
   });
 
   return (
-    <Screen>
-      <Card style={{ width: 'min(420px, 100%)', textAlign: 'left', padding: '28px' }}>
-        <div style={{ color: 'var(--text-5)', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
-          Invitación
+    <BrandScreen>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <Emblem size={44} number="" />
+        <Wordmark size={26} />
+      </div>
+      <OrnateCard width={420} style={{ textAlign: 'left' }}>
+        <div style={{ color: BRAND.gold, fontFamily: BRAND.display, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.2em', fontWeight: 600 }}>
+          Has sido invitado a
         </div>
-        <h1 style={{ color: 'var(--text-1)', fontSize: '22px', fontWeight: 700, margin: '6px 0 10px' }}>{invite.campaignName}</h1>
+        <h1 style={{ color: '#f1ead8', fontFamily: BRAND.display, fontSize: '24px', fontWeight: 700, margin: '8px 0 10px' }}>{invite.campaignName}</h1>
         <div style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-4)', fontSize: '13px' }}>
           Entrarás como <RoleBadge role={invite.role} />
         </div>
 
         {invite.alreadyMember ? (
-          <Button variant="primary" style={{ width: '100%' }} onClick={() => goToCampaign(invite.campaignId)}>
+          <Button variant="primary" style={{ width: '100%', ...goldButton }} onClick={() => goToCampaign(invite.campaignId)}>
             Ya estás en esta campaña · Entrar
           </Button>
         ) : invite.error ? (
@@ -101,7 +113,7 @@ export default function JoinPage() {
         ) : invite.loggedIn ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <ErrorText>{error}</ErrorText>
-            <Button variant="primary" style={{ width: '100%' }} onClick={joinNow} disabled={busy}>
+            <Button variant="primary" style={{ width: '100%', ...goldButton }} onClick={joinNow} disabled={busy}>
               {busy ? 'Uniéndote…' : `Unirme a ${invite.campaignName}`}
             </Button>
           </div>
@@ -128,13 +140,13 @@ export default function JoinPage() {
                 </div>
               )}
               <ErrorText>{error}</ErrorText>
-              <Button type="submit" variant="primary" disabled={busy || !username || !password}>
+              <Button type="submit" variant="primary" disabled={busy || !username || !password} style={goldButton}>
                 {busy ? 'Un momento…' : mode === 'register' ? 'Crear cuenta y unirme' : 'Entrar y unirme'}
               </Button>
             </form>
           </>
         )}
-      </Card>
-    </Screen>
+      </OrnateCard>
+    </BrandScreen>
   );
 }

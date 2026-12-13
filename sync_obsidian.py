@@ -46,6 +46,11 @@ from pathlib import Path
 
 import yaml
 
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except Exception:
+    pass
+
 # ============================================================================
 # CONFIGURACIÓN - EDITA ESTAS RUTAS SEGÚN TU PROYECTO
 # ============================================================================
@@ -190,6 +195,24 @@ def read_note(path, campaign_dir):
     }
 
 
+VISIBILITY_RANK = {"dm": 0, "players": 1, "all": 2}
+
+
+def keep_revealed(page, fields):
+    """Si el DM reveló la página desde la web, la sincronización no la vuelve
+    a ocultar: se queda con la visibilidad más abierta de las dos."""
+    if not page.get("revealed_at"):
+        return fields
+    db_vis = page.get("visibility") or "dm"
+    note_vis = fields["visibility"]
+    if VISIBILITY_RANK.get(db_vis, 0) > VISIBILITY_RANK.get(note_vis, 0):
+        return {**fields, "visibility": db_vis, "allowed_users": page.get("allowed_users") or []}
+    if db_vis == note_vis == "players":
+        users = sorted(set(fields["allowed_users"]) | set(page.get("allowed_users") or []))
+        return {**fields, "allowed_users": users}
+    return fields
+
+
 def note_meta(note):
     return {k: note[k] for k in ("title", "visibility", "allowed_users", "spoilers", "is_index", "is_subindex")}
 
@@ -242,6 +265,9 @@ class Supabase:
         except urllib.error.HTTPError as err:
             detail = err.read().decode("utf-8", "replace")
             raise RuntimeError(f"{method} {path} → {err.code}: {detail}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as err:
+            reason = getattr(err, "reason", err)
+            raise RuntimeError(f"No se pudo conectar con {self.url} ({reason}). ¿Hay internet y la URL de .env.local es correcta?") from None
 
     def select_all(self, path):
         rows, start = [], 0
@@ -279,6 +305,7 @@ def sync_campaign(db, folder, campaign_id, args, images_index):
         # Igual que updater.py: se avisa y se sigue con las demás campañas.
         print(f"⚠️  No existe la carpeta {campaign_dir}, se omite")
         return True
+    print("🔌 Conectando con Supabase…")
     if not db.request("GET", f"/rest/v1/campaigns?id=eq.{urllib.parse.quote(campaign_id)}&select=id"):
         print(f"❌ La campaña '{campaign_id}' no existe en la web. Créala o revisa CAMPAIGNS.")
         return False
@@ -294,11 +321,12 @@ def sync_campaign(db, folder, campaign_id, args, images_index):
                 except Exception as e:
                     print(f"  ❌ Error leyendo {Path(root) / f}: {e}")
 
+    print(f"📄 {len(notes)} notas leídas del vault")
     existing = {
         row["slug"]: row
         for row in db.select_all(
             f"/rest/v1/pages?campaign_id=eq.{urllib.parse.quote(campaign_id)}"
-            "&select=id,slug,source,obsidian_hash,web_edited,conflict"
+            "&select=id,slug,source,obsidian_hash,web_edited,conflict,visibility,allowed_users,revealed_at"
         )
     }
 
@@ -338,6 +366,7 @@ def sync_campaign(db, folder, campaign_id, args, images_index):
             continue
 
         updated.append(slug)
+        fields = keep_revealed(page, fields)
         if not args.dry_run:
             db.request("PATCH", f"/rest/v1/pages?id=eq.{page['id']}", {
                 **fields, "source": "obsidian", "obsidian_hash": note["hash"],
@@ -348,6 +377,7 @@ def sync_campaign(db, folder, campaign_id, args, images_index):
     if to_insert and not args.dry_run:
         for i in range(0, len(to_insert), 50):
             db.request("POST", "/rest/v1/pages", to_insert[i:i + 50], headers={"Prefer": "return=minimal"})
+            print(f"   … páginas nuevas guardadas: {min(i + 50, len(to_insert))}/{len(to_insert)}")
 
     # Páginas de Obsidian que ya no están en el vault
     pruned = []
@@ -367,7 +397,11 @@ def sync_campaign(db, folder, campaign_id, args, images_index):
     for note in notes.values():
         for name in image_refs(note["content"]):
             referenced.setdefault(storage_key(name), name)
+    print(f"🖼️  Comprobando {len(referenced)} imágenes en Storage…")
     already = set() if args.reupload_images else db.list_objects(campaign_id)
+    pending = [k for k in referenced if k not in already]
+    if pending and not args.dry_run:
+        print(f"   Hay que subir {len(pending)} (puede tardar unos minutos)")
     uploaded, not_found = [], []
     for key, name in sorted(referenced.items()):
         if key in already:
@@ -379,6 +413,7 @@ def sync_campaign(db, folder, campaign_id, args, images_index):
         uploaded.append(name)
         if not args.dry_run:
             content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            print(f"   [{len(uploaded)}/{len(pending)}] {name}")
             db.upload(f"{campaign_id}/{key}", path.read_bytes(), content_type, upsert=args.reupload_images)
 
     # Resumen

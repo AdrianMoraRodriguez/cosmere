@@ -24,7 +24,19 @@ function FloatingTools({ ctx }) {
   const [notesOpen, setNotesOpen] = useState(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [initialConversation, setInitialConversation] = useState(null);
   const campaignId = ctx.campaign.id;
+  const router = useRouter();
+
+  // ?mensajes=<id> (desde un aviso) abre esa conversación.
+  useEffect(() => {
+    const id = router.query.mensajes;
+    if (typeof id !== 'string' || !id) return;
+    setInitialConversation(id);
+    setMessagesOpen(true);
+    const { mensajes, ...rest } = router.query;
+    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+  }, [router.query.mensajes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
@@ -48,6 +60,7 @@ function FloatingTools({ ctx }) {
         isOpen={messagesOpen}
         onClose={() => setMessagesOpen(false)}
         onUnreadChange={setUnread}
+        initialConversation={initialConversation}
       />
     </>
   );
@@ -78,7 +91,7 @@ export default function CampaignShell({ children, requireDM = false, searchTerm,
 
   return (
     <CampaignContext.Provider value={ctx}>
-      <WikiLayout campaign={ctx.campaign} me={ctx.me} pages={ctx.pages} searchTerm={searchTerm} onSearch={onSearch}>
+      <WikiLayout campaign={ctx.campaign} me={ctx.me} members={ctx.members} pages={ctx.pages} searchTerm={searchTerm} onSearch={onSearch}>
         {requireDM && !ctx.isDM ? (
           <div style={{ padding: '48px', textAlign: 'center', color: 'var(--text-4)' }}>
             Solo el DM de la campaña puede ver esta página.

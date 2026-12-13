@@ -4,7 +4,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import Link from 'next/link';
 import {
-  MD_IMAGE_RE, WIKI_IMAGE_RE, campaignBase, imageBaseName, imageUrl, wikiHref,
+  MD_IMAGE_RE, WIKI_IMAGE_RE, campaignBase, imageBaseName, imageUrl, resolveWikiLink, wikiHref,
 } from '../lib/wiki';
 
 // ─── Lista blanca de HTML ─────────────────────────────────────────────────────
@@ -179,19 +179,7 @@ function PhotoCard({ href, children, imageUrl: src, spoilers, isPrivate }) {
 
 // Busca la página a la que apunta un [[enlace]]: por título, ruta completa o
 // último tramo de la ruta (como Obsidian).
-export function resolveWikiLink(pages, target) {
-  const t = target.trim().toLowerCase();
-  let page = pages.find(p =>
-    p.title.toLowerCase() === t ||
-    p.slug.toLowerCase() === t ||
-    p.slug.split('/').at(-1).toLowerCase() === t
-  );
-  if (!page) {
-    const re = new RegExp(`(^|/)${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|$)`, 'i');
-    page = pages.find(p => re.test(p.slug));
-  }
-  return page || null;
-}
+export { resolveWikiLink };
 
 // ─── Componente ──────────────────────────────────────────────────────────────
 // content ya llega filtrado por el servidor: un jugador nunca recibe las

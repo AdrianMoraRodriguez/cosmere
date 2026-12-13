@@ -1,13 +1,31 @@
+import Head from 'next/head';
+import { useRouter } from 'next/router';
 import { useEffect } from 'react';
 import '../styles/globals.css';
+import { applyAppTheme } from '../hooks/useTheme';
 
 export default function App({ Component, pageProps }) {
-  // Aplica el tema guardado en todas las pantallas (login, campañas, wiki…).
+  const router = useRouter();
+  const inCampaign = router.pathname.startsWith('/c/');
+
+  // Dentro de una campaña el tema lo pone la propia campaña (WikiLayout);
+  // en el resto de pantallas, Arcanum.
   useEffect(() => {
-    const saved = localStorage.getItem('wiki-theme') || 'caminapiedras';
-    document.documentElement.setAttribute('data-theme', saved);
-    document.body.setAttribute('data-theme', saved);
+    if (!inCampaign) applyAppTheme();
+  }, [inCampaign]);
+
+  // Service worker: instalar como app y recibir notificaciones.
+  useEffect(() => {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   }, []);
 
-  return <Component {...pageProps} />;
+  return (
+    <>
+      <Head>
+        <title>Arcanum</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+      </Head>
+      <Component {...pageProps} />
+    </>
+  );
 }

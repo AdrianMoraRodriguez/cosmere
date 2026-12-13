@@ -1,12 +1,12 @@
 // Piezas de interfaz comunes, con las mismas variables de tema que el resto
 // de la web (fondo translúcido sobre el degradado del tema elegido).
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 export const font = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif";
 
 const VARIANTS = {
-  primary: { background: 'var(--accent)', color: '#fff', border: '1px solid var(--accent)' },
+  primary: { background: 'var(--accent)', color: 'var(--accent-contrast, #fff)', border: '1px solid var(--accent)' },
   secondary: { background: 'var(--bg-hover)', color: 'var(--text-2)', border: '1px solid var(--border-input)' },
   danger: { background: 'rgba(239,68,68,0.12)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.35)' },
   ghost: { background: 'transparent', color: 'var(--text-3)', border: '1px solid transparent' },
@@ -194,4 +194,26 @@ export function copyToClipboard(text) {
   document.execCommand('copy');
   ta.remove();
   return Promise.resolve();
+}
+
+// Foto de perfil (o iniciales si no hay foto).
+export function Avatar({ name = '', url = null, size = 32, ring = false, style, square = false }) {
+  const [broken, setBroken] = useState(false);
+  const initials = String(name).trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  const base = {
+    width: size, height: size, borderRadius: square ? Math.round(size / 5) : '50%', flexShrink: 0, overflow: 'hidden',
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+    border: ring ? '1.5px solid var(--accent)' : '1px solid var(--border)',
+    background: 'linear-gradient(135deg, var(--accent-dim) 0%, var(--avatar-end, #1a3a8a) 100%)',
+    color: '#f1f5f9', fontWeight: 700, fontSize: Math.max(9, Math.round(size * 0.36)), fontFamily: font,
+    boxSizing: 'border-box', ...style,
+  };
+  if (url && !broken) {
+    return (
+      <span style={base}>
+        <img src={url} alt="" onError={() => setBroken(true)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+      </span>
+    );
+  }
+  return <span style={base} aria-hidden="true">{initials}</span>;
 }

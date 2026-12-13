@@ -1,642 +1,173 @@
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { useEffect, useRef, useState } from 'react';
 import CampaignShell from '../../../../components/CampaignShell';
+import { Avatar, Button, ErrorText, Input, Label, Loading, Modal } from '../../../../components/ui';
 import { api } from '../../../../lib/client';
+import { campaignBase } from '../../../../lib/wiki';
+import { sheetSummaryItems } from '../../../../lib/sheetTemplates';
 
-function FichasList({ ctx }) {
-  const user = ctx.me;
-  const isDM = ctx.isDM;
-  const campaign = ctx.campaign.id;
-  const sheetsUrl = `/api/campaigns/${encodeURIComponent(campaign)}/sheets`;
-  const [fichas, setFichas] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingFicha, setEditingFicha] = useState(null);
-  const [formData, setFormData] = useState({
-    character_name: '',
-    nivel: 1,
-    caminos: '',
-    ascendencia: '',
-    image_url: '',
-  });
-  const [imagePreview, setImagePreview] = useState(null);
+function NewSheetModal({ open, onClose, ctx }) {
+  const router = useRouter();
+  const [name, setName] = useState('');
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const fileRef = useRef(null);
 
-  useEffect(() => { loadFichas(); }, [campaign]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setName(''); setFile(null); setPreview(null); setError(null); } }, [open]);
+  useEffect(() => {
+    if (!file) return undefined;
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
-  // El servidor ya filtra: el DM recibe todas las fichas de la campaña, un jugador solo las suyas.
-  const loadFichas = async () => {
-    try {
-      const { sheets } = await api(sheetsUrl);
-      setFichas(sheets);
-    } catch (err) {
-      console.error('Error cargando fichas:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreateClick = () => {
-    setEditingFicha(null);
-    setFormData({
-      character_name: '',
-      nivel: 1,
-      caminos: '',
-      ascendencia: '',
-      image_url: '',
-    });
-    setImagePreview(null);
-    setShowForm(true);
-  };
-
-  const handleEditClick = (ficha) => {
-    setEditingFicha(ficha);
-    setFormData({
-      character_name: ficha.character_name,
-      nivel: ficha.nivel,
-      caminos: ficha.caminos || '',
-      ascendencia: ficha.ascendencia || '',
-      image_url: ficha.image_url || '',
-    });
-    setImagePreview(ficha.image_url);
-    setShowForm(true);
-  };
-
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setImagePreview(event.target.result);
-        setFormData({ ...formData, image_url: event.target.result });
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleSave = async (e) => {
+  const base = `/api/campaigns/${encodeURIComponent(ctx.campaign.id)}/sheets`;
+  const create = async e => {
     e.preventDefault();
-
-    if (!formData.character_name.trim()) {
-      alert('El nombre del personaje es requerido');
-      return;
-    }
-
-    const fields = {
-      character_name: formData.character_name,
-      nivel: formData.nivel,
-      caminos: formData.caminos,
-      ascendencia: formData.ascendencia,
-      image_url: formData.image_url,
-    };
+    setBusy(true); setError(null);
     try {
-      if (editingFicha) {
-        await api(`${sheetsUrl}/${editingFicha.id}`, { method: 'PATCH', body: fields });
-      } else {
-        await api(sheetsUrl, { method: 'POST', body: fields });
+      const { id } = await api(base, { method: 'POST', body: { character_name: name.trim() } });
+      if (file) {
+        try { await api(`${base}/${id}/image`, { method: 'POST', file }); } catch { /* la foto se puede subir luego */ }
       }
-      setShowForm(false);
-      loadFichas();
-    } catch (err) {
-      console.error('Error:', err);
-      alert(err.message);
-    }
+      router.push(`${campaignBase(ctx.campaign.id)}/fichas/${id}?editar=1`);
+    } catch (err) { setError(err.message); setBusy(false); }
   };
-
-  const handleDelete = async (id) => {
-    if (!confirm('¿Eliminar esta ficha?')) return;
-    try {
-      await api(`${sheetsUrl}/${id}`, { method: 'DELETE' });
-      loadFichas();
-    } catch (err) {
-      console.error('Error:', err);
-      alert(err.message);
-    }
-  };
-
-  const campaignName = ctx.campaign.name;
 
   return (
-    <>
-      <div style={{ maxWidth: '1400px', margin: '0 auto', padding: '32px 24px' }}>
-        {/* Header */}
-        <div style={{ marginBottom: '32px' }}>
-          <h1 style={{ color: 'var(--text-1)', fontSize: '32px', fontWeight: '700', margin: '0 0 8px 0' }}>
-            📋 {isDM ? 'Todas las Fichas' : 'Mis Fichas de Personaje'}
-          </h1>
-          <p style={{ color: 'var(--text-4)', fontSize: '14px', margin: 0 }}>
-            Campaña: <strong>{campaignName}</strong>
-          </p>
-        </div>
-
-        {/* Botón crear */}
-        <div style={{
-          display: 'flex',
-          gap: '16px',
-          marginBottom: '32px',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-        }}>
-          <button
-            onClick={handleCreateClick}
-            style={{
-              background: 'var(--accent)',
-              color: 'white',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '10px 20px',
-              fontSize: '14px',
-              fontWeight: '600',
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-            }}
-            onMouseEnter={e => e.currentTarget.style.opacity = '0.9'}
-            onMouseLeave={e => e.currentTarget.style.opacity = '1'}
-          >
-            + Crear Ficha Nueva
+    <Modal open={open} onClose={onClose} title="Nueva ficha" width={460}>
+      <form onSubmit={create} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
+          <button type="button" onClick={() => fileRef.current?.click()} title="Elegir foto" style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}>
+            <Avatar name={name || '?'} url={preview} size={72} square ring />
           </button>
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={e => setFile(e.target.files?.[0] || null)} />
+          <div style={{ flex: 1 }}>
+            <Label>Nombre del personaje</Label>
+            <Input value={name} onChange={e => setName(e.target.value)} maxLength={80} autoFocus placeholder="Ej.: Bokao Nel" />
+            <div style={{ color: 'var(--text-6)', fontSize: '11.5px', marginTop: '6px' }}>Pulsa el recuadro para ponerle foto (opcional).</div>
+          </div>
         </div>
-
-        {/* Listado */}
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-4)' }}>
-            Cargando fichas...
-          </div>
-        ) : fichas.length === 0 ? (
-          <div style={{
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border-card)',
-            borderRadius: '10px',
-            padding: '60px 20px',
-            textAlign: 'center',
-          }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>📭</div>
-            <p style={{ color: 'var(--text-2)', fontSize: '16px', fontWeight: '600' }}>
-              No hay fichas de personaje
-            </p>
-            <p style={{ color: 'var(--text-4)', fontSize: '14px', marginTop: '8px' }}>
-              {isDM ? 'Los jugadores aún no han creado fichas' : 'Crea tu primera ficha para empezar'}
-            </p>
-          </div>
-        ) : (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-            gap: '16px',
-          }}>
-            {fichas.map(ficha => (
-              <div key={ficha.id}>
-                <Link href={`/c/${encodeURIComponent(campaign)}/fichas/${ficha.id}`} style={{ textDecoration: 'none' }}>
-                  <div
-                    style={{
-                      background: 'var(--bg-card)',
-                      border: '1px solid var(--border-card)',
-                      borderRadius: '10px',
-                      overflow: 'hidden',
-                      transition: 'all 0.2s',
-                      cursor: 'pointer',
-                      height: '100%',
-                      display: 'flex',
-                      flexDirection: 'column',
-                    }}
-                    onMouseEnter={e => {
-                      e.currentTarget.style.borderColor = 'var(--accent-dim)';
-                      e.currentTarget.style.transform = 'translateY(-4px)';
-                      e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.2)';
-                    }}
-                    onMouseLeave={e => {
-                      e.currentTarget.style.borderColor = 'var(--border-card)';
-                      e.currentTarget.style.transform = 'translateY(0)';
-                      e.currentTarget.style.boxShadow = 'none';
-                    }}
-                  >
-                    {/* Imagen */}
-                    {ficha.image_url ? (
-                      <img
-                        src={ficha.image_url}
-                        alt={ficha.character_name}
-                        style={{
-                          width: '100%',
-                          height: '160px',
-                          objectFit: 'cover',
-                          objectPosition: 'center',
-                        }}
-                      />
-                    ) : (
-                      <div style={{
-                        width: '100%',
-                        height: '160px',
-                        background: 'linear-gradient(135deg, var(--bg-hover) 0%, var(--bg-card) 100%)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '48px',
-                      }}>
-                        👤
-                      </div>
-                    )}
-
-                    {/* Info */}
-                    <div style={{ padding: '16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                      <h3 style={{
-                        color: 'var(--text-1)',
-                        fontSize: '16px',
-                        fontWeight: '700',
-                        margin: '0 0 4px 0',
-                      }}>
-                        {ficha.character_name}
-                      </h3>
-
-                      <p style={{
-                        color: 'var(--text-4)',
-                        fontSize: '12px',
-                        margin: '0 0 12px 0',
-                      }}>
-                        Nivel {ficha.nivel}
-                      </p>
-
-                      {ficha.caminos && (
-                        <p style={{
-                          color: 'var(--text-3)',
-                          fontSize: '11px',
-                          margin: '0 0 4px 0',
-                        }}>
-                          <strong>Caminos:</strong> {ficha.caminos}
-                        </p>
-                      )}
-
-                      {ficha.ascendencia && (
-                        <p style={{
-                          color: 'var(--text-3)',
-                          fontSize: '11px',
-                          margin: '0 0 8px 0',
-                        }}>
-                          <strong>Ascendencia:</strong> {ficha.ascendencia}
-                        </p>
-                      )}
-
-                      {/* Atributos preview */}
-                      <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr 1fr',
-                        gap: '6px',
-                        marginTop: 'auto',
-                        paddingTop: '12px',
-                        borderTop: '1px solid var(--border-card)',
-                        fontSize: '10px',
-                        color: 'var(--text-4)',
-                      }}>
-                        <div>FUE: {ficha.fuerza || '—'}</div>
-                        <div>INT: {ficha.intelecto || '—'}</div>
-                        <div>DIS: {ficha.discernimiento || '—'}</div>
-                        <div>PRE: {ficha.presencia || '—'}</div>
-                      </div>
-
-                      {/* Username (solo para DM) */}
-                      {isDM && (
-                        <p style={{
-                          color: 'var(--text-5)',
-                          fontSize: '10px',
-                          margin: '8px 0 0 0',
-                          paddingTop: '8px',
-                          borderTop: '1px solid var(--border-card)',
-                        }}>
-                          👤 {ficha.username}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-
-                {/* Botones editar/eliminar */}
-                {(isDM || user.username === ficha.username) && (
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                    <button
-                      onClick={() => handleEditClick(ficha)}
-                      style={{
-                        flex: 1,
-                        background: 'var(--accent-dim)',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '6px',
-                        padding: '6px 12px',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        transition: 'background 0.2s',
-                      }}
-                      onMouseEnter={e => e.currentTarget.style.background = 'var(--accent)'}
-                      onMouseLeave={e => e.currentTarget.style.background = 'var(--accent-dim)'}
-                    >
-                      ✏️ Editar
-                    </button>
-                    <button
-                      onClick={() => handleDelete(ficha.id)}
-                      style={{
-                        flex: 1,
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        color: '#f87171',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        borderRadius: '6px',
-                        padding: '6px 12px',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        transition: 'all 0.2s',
-                      }}
-                      onMouseEnter={e => {
-                        e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)';
-                        e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.5)';
-                      }}
-                      onMouseLeave={e => {
-                        e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
-                        e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.3)';
-                      }}
-                    >
-                      🗑️
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Modal de crear/editar */}
-      {showForm && (
-        <>
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0, 0, 0, 0.6)',
-              backdropFilter: 'blur(4px)',
-              zIndex: 100,
-            }}
-            onClick={() => setShowForm(false)}
-          />
-          <div style={{
-            position: 'fixed',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            background: 'var(--bg-panel)',
-            border: '1px solid var(--border)',
-            borderRadius: '12px',
-            padding: '32px',
-            maxWidth: '500px',
-            width: '90%',
-            maxHeight: '90vh',
-            overflowY: 'auto',
-            zIndex: 101,
-            boxShadow: '0 20px 60px rgba(0, 0, 0, 0.4)',
-          }}>
-            <h2 style={{
-              color: 'var(--text-1)',
-              fontSize: '20px',
-              fontWeight: '700',
-              margin: '0 0 20px 0',
-            }}>
-              {editingFicha ? '✏️ Editar Ficha' : '📋 Nueva Ficha'}
-            </h2>
-
-            <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {/* Imagen */}
-              <div>
-                <label style={{
-                  display: 'block',
-                  color: 'var(--text-2)',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  marginBottom: '8px',
-                }}>
-                  Imagen del Personaje
-                </label>
-                <div style={{
-                  width: '100%',
-                  height: '160px',
-                  background: 'var(--bg-hover)',
-                  border: '2px dashed var(--border-input)',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                  marginBottom: '8px',
-                }}>
-                  {imagePreview ? (
-                    <img
-                      src={imagePreview}
-                      alt="Preview"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <span style={{ color: 'var(--text-5)', fontSize: '12px' }}>Selecciona una imagen</span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'center' }}>
-  <input
-    type="file"
-    id="image-upload"
-    accept="image/*"
-    onChange={handleImageChange}
-    style={{ display: 'none' }}
-  />
-
-  <label
-    htmlFor="image-upload"
-    style={{
-      display: 'inline-block',
-      background: 'var(--accent)',
-      color: 'white',
-      borderRadius: '8px',
-      padding: '10px 18px',
-      fontSize: '13px',
-      fontWeight: '600',
-      cursor: 'pointer',
-      transition: 'all 0.2s',
-    }}
-    onMouseEnter={e => {
-      e.currentTarget.style.opacity = '0.9';
-    }}
-    onMouseLeave={e => {
-      e.currentTarget.style.opacity = '1';
-    }}
-  >
-    Seleccionar imagen
-  </label>
-</div>
-              </div>
-
-              {/* Nombre */}
-              <div>
-                <label style={{
-                  display: 'block',
-                  color: 'var(--text-2)',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  marginBottom: '6px',
-                }}>
-                  Nombre del Personaje
-                </label>
-                <input
-                  type="text"
-                  value={formData.character_name}
-                  onChange={e => setFormData({ ...formData, character_name: e.target.value })}
-                  placeholder="Ej: Bocao Nel"
-                  style={{
-                    width: '100%',
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--border-input)',
-                    borderRadius: '8px',
-                    padding: '10px 12px',
-                    color: 'var(--text-2)',
-                    fontSize: '14px',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
-              {/* Nivel */}
-              <div>
-                <label style={{
-                  display: 'block',
-                  color: 'var(--text-2)',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  marginBottom: '6px',
-                }}>
-                  Nivel
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="10"
-                  value={formData.nivel}
-                  onChange={e => setFormData({ ...formData, nivel: parseInt(e.target.value) })}
-                  style={{
-                    width: '100%',
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--border-input)',
-                    borderRadius: '8px',
-                    padding: '10px 12px',
-                    color: 'var(--text-2)',
-                    fontSize: '14px',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
-              {/* Caminos */}
-              <div>
-                <label style={{
-                  display: 'block',
-                  color: 'var(--text-2)',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  marginBottom: '6px',
-                }}>
-                  Caminos
-                </label>
-                <input
-                  type="text"
-                  value={formData.caminos}
-                  onChange={e => setFormData({ ...formData, caminos: e.target.value })}
-                  placeholder="Ej: Desgarrador, Explorador"
-                  style={{
-                    width: '100%',
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--border-input)',
-                    borderRadius: '8px',
-                    padding: '10px 12px',
-                    color: 'var(--text-2)',
-                    fontSize: '14px',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
-              {/* Ascendencia */}
-              <div>
-                <label style={{
-                  display: 'block',
-                  color: 'var(--text-2)',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  marginBottom: '6px',
-                }}>
-                  Ascendencia
-                </label>
-                <input
-                  type="text"
-                  value={formData.ascendencia}
-                  onChange={e => setFormData({ ...formData, ascendencia: e.target.value })}
-                  placeholder="Ej: Humano, Parshendi"
-                  style={{
-                    width: '100%',
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--border-input)',
-                    borderRadius: '8px',
-                    padding: '10px 12px',
-                    color: 'var(--text-2)',
-                    fontSize: '14px',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
-              {/* Botones */}
-              <div style={{ display: 'flex', gap: '12px', marginTop: '20px' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowForm(false)}
-                  style={{
-                    flex: 1,
-                    background: 'var(--bg-hover)',
-                    color: 'var(--text-2)',
-                    border: '1px solid var(--border-input)',
-                    borderRadius: '8px',
-                    padding: '10px 16px',
-                    fontSize: '14px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  style={{
-                    flex: 1,
-                    background: 'var(--accent)',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '10px 16px',
-                    fontSize: '14px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {editingFicha ? 'Guardar' : 'Crear'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </>
-      )}
-    </>
+        <div style={{ color: 'var(--text-5)', fontSize: '12.5px' }}>
+          Plantilla: <strong style={{ color: 'var(--text-3)' }}>{templateName(ctx.campaign.sheetTemplate)}</strong>. Después de crearla rellenas el resto.
+        </div>
+        <ErrorText>{error}</ErrorText>
+        <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>{busy ? 'Creando…' : 'Crear ficha'}</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
-export default function FichasPage() {
+const PRESET_NAMES = { basica: 'Básica', cosmere: 'Cosmere RPG', dnd5e: 'D&D 5e', daggerheart: 'Daggerheart', coc7: 'La Llamada de Cthulhu 7ª', custom: 'Personalizada' };
+function templateName(t) { return PRESET_NAMES[t?.preset] || 'Personalizada'; }
+
+function SheetList({ ctx }) {
+  const [sheets, setSheets] = useState(null);
+  const [error, setError] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const base = campaignBase(ctx.campaign.id);
+  const template = ctx.campaign.sheetTemplate;
+  const mainIds = new Set(ctx.members.map(m => m.mainCharacter?.id).filter(Boolean));
+
+  useEffect(() => {
+    api(`/api/campaigns/${encodeURIComponent(ctx.campaign.id)}/sheets`)
+      .then(d => setSheets(d.sheets)).catch(err => setError(err.message));
+  }, [ctx.campaign.id]);
+
+  if (error) return <div style={{ padding: '48px', color: 'var(--text-4)' }}>{error}</div>;
+  if (!sheets) return <Loading />;
+
+  // Primero las tuyas; luego las de cada jugador (el DM ve las de todos).
+  const sorted = [...sheets].sort((x, y) => {
+    if ((x.username === ctx.me.username) !== (y.username === ctx.me.username)) return x.username === ctx.me.username ? -1 : 1;
+    return x.username.localeCompare(y.username, 'es') || x.character_name.localeCompare(y.character_name, 'es');
+  });
+
   return (
-    <CampaignShell>
-      {ctx => <FichasList ctx={ctx} />}
-    </CampaignShell>
+    <div style={{ padding: '32px 36px', maxWidth: '1200px' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1 }}>
+          <h1 style={{ color: 'var(--text-1)', fontSize: '26px', fontWeight: 700, margin: 0 }}>Fichas de personaje</h1>
+          <p style={{ color: 'var(--text-5)', fontSize: '14px', margin: '6px 0 0' }}>
+            {ctx.isDM ? 'Ves las fichas de todos los jugadores.' : 'Tus personajes en esta campaña.'} Plantilla: {templateName(template)}
+            {ctx.isDM && <> · <Link href={`${base}/ajustes#plantilla`} style={{ color: 'var(--accent-2)' }}>cambiar</Link></>}
+          </p>
+        </div>
+        <Button variant="primary" onClick={() => setCreating(true)}>＋ Nueva ficha</Button>
+      </div>
+
+      {sheets.length === 0 && (
+        <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--text-5)', border: '1px dashed var(--border)', borderRadius: '14px' }}>
+          <div style={{ fontSize: '40px', marginBottom: '10px' }}>📜</div>
+          Todavía no hay fichas. Crea la primera con <strong>＋ Nueva ficha</strong>.
+        </div>
+      )}
+
+      {sorted.length > 0 && (
+        <div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '18px', alignItems: 'stretch' }}>
+            {sorted.map(s => {
+              const items = sheetSummaryItems(template, s.data);
+              const short = items.filter(i => i.short);
+              const long = items.filter(i => !i.short);
+              return (
+                <Link key={s.id} href={`${base}/fichas/${s.id}`} style={{
+                  textDecoration: 'none', display: 'flex', flexDirection: 'column', minWidth: 0,
+                  background: 'var(--bg-card)', border: '1px solid var(--border-card)', borderRadius: '14px', overflow: 'hidden',
+                  transition: 'transform 0.2s, border-color 0.2s',
+                }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--accent-dim)'; e.currentTarget.style.transform = 'translateY(-3px)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border-card)'; e.currentTarget.style.transform = 'none'; }}
+                >
+                  {s.imageUrl ? (
+                    <img src={s.imageUrl} alt="" style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', display: 'block', flexShrink: 0 }} />
+                  ) : (
+                    <div style={{ aspectRatio: '16 / 9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '46px', background: 'linear-gradient(135deg, var(--bg-hover), var(--bg-card))', flexShrink: 0 }}>👤</div>
+                  )}
+                  <div style={{ padding: '16px 18px', flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                      <h3 style={{ color: 'var(--text-1)', fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 700, margin: 0, flex: 1, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{s.character_name}</h3>
+                      {mainIds.has(s.id) && <span title="Personaje principal" style={{ fontSize: '14px', lineHeight: 1.6 }}>⭐</span>}
+                    </div>
+                    {short.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {short.map(i => (
+                          <span key={i.label} style={{ padding: '3px 9px', borderRadius: '99px', background: 'var(--bg-hover)', border: '1px solid var(--border-card)', color: 'var(--text-3)', fontSize: '12px', whiteSpace: 'nowrap' }}>
+                            {i.label} <strong style={{ color: 'var(--text-1)' }}>{i.value}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {long.map(i => (
+                      <div key={i.label} style={{ color: 'var(--text-3)', fontSize: '13px', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
+                        <strong style={{ color: 'var(--text-2)' }}>{i.label}:</strong> {i.value}
+                      </div>
+                    ))}
+                    {ctx.isDM && s.username !== ctx.me.username && (
+                      <div style={{ marginTop: 'auto', paddingTop: '10px', borderTop: '1px solid var(--border-card)', display: 'flex', alignItems: 'center', gap: '7px', color: 'var(--text-5)', fontSize: '12.5px' }}>
+                        <Avatar name={s.username} url={ctx.members.find(m => m.username === s.username)?.avatarUrl} size={20} />
+                        {s.username}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <NewSheetModal open={creating} onClose={() => setCreating(false)} ctx={ctx} />
+    </div>
   );
+}
+
+export default function SheetsPage() {
+  return <CampaignShell>{ctx => <SheetList ctx={ctx} />}</CampaignShell>;
 }

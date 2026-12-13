@@ -6,6 +6,7 @@ import WikiContent from '../../../../components/WikiContent';
 import { getHubConfig, getVirtualSubpage } from '../../../../lib/characterHubs';
 import { encodeWikiSlug, wikiHref } from '../../../../lib/wiki';
 import { api } from '../../../../lib/client';
+import RevealModal from '../../../../components/RevealModal';
 
 // ─── Hub card (shown on hub pages instead of content) ─────────────────────────
 function HubCard({ href, icon, label, description, available }) {
@@ -165,6 +166,30 @@ const badge = (bg, fg, bd) => ({
   fontSize: '11.5px', fontWeight: '600', padding: '3px 10px',
 });
 
+// Estrella para añadir o quitar la página de tus favoritos (barra lateral).
+function FavoriteButton({ ctx, slug }) {
+  const fav = (ctx.me.favorites || []).includes(slug);
+  const [busy, setBusy] = useState(false);
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      await api(`/api/campaigns/${encodeURIComponent(ctx.campaign.id)}/favorites`, { method: fav ? 'DELETE' : 'POST', body: { slug } });
+      await ctx.reload({ pages: false });
+    } catch { /* se queda como estaba */ }
+    finally { setBusy(false); }
+  };
+  return (
+    <button type="button" onClick={toggle} disabled={busy} title={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'} aria-pressed={fav}
+      style={{
+        flexShrink: 0, width: '34px', height: '32px', borderRadius: '8px', cursor: 'pointer', fontSize: '16px', lineHeight: 1,
+        background: fav ? 'var(--bg-active)' : 'var(--bg-hover)', border: `1px solid ${fav ? 'var(--accent)' : 'var(--border-input)'}`,
+        color: fav ? 'var(--accent)' : 'var(--text-5)',
+      }}>
+      {fav ? '★' : '☆'}
+    </button>
+  );
+}
+
 function WikiPageView({ ctx }) {
   const router = useRouter();
   const { campaign, pages, me, isDM } = ctx;
@@ -172,6 +197,8 @@ function WikiPageView({ ctx }) {
   const fullSlug = parts.join('/');
 
   const [state, setState] = useState({ status: 'loading' });
+  const [revealing, setRevealing] = useState(false);
+  const [revealNote, setRevealNote] = useState(null);
 
   useEffect(() => {
     if (!fullSlug) return;
@@ -264,6 +291,17 @@ function WikiPageView({ ctx }) {
           <h1 style={{ color: 'var(--text-1)', fontSize: '26px', fontWeight: '700', margin: 0, lineHeight: '1.25', textAlign: 'left', flex: 1 }}>
             {displayTitle}
           </h1>
+          {!virtualSubpage && (
+            <FavoriteButton ctx={ctx} slug={page.slug} />
+          )}
+          {isDM && !virtualSubpage && page.visibility !== 'all' && (
+            <button type="button" onClick={() => setRevealing(true)} title="Revelar a los jugadores" style={{
+              flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--accent)', cursor: 'pointer',
+              border: '1px solid var(--accent)', color: 'var(--accent-contrast, #fff)', fontSize: '12.5px', fontWeight: 700,
+            }}>
+              👁️ Revelar
+            </button>
+          )}
           {isDM && (
             <Link href={editHref} title="Editar página" style={{
               flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--bg-hover)',
@@ -287,6 +325,21 @@ function WikiPageView({ ctx }) {
             {page.is_index && <span style={badge('rgba(59,130,246,0.1)', 'var(--accent-2)', 'rgba(59,130,246,0.25)')}>Página índice</span>}
           </div>
         )}
+
+        {revealNote && (
+          <div style={{ background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', borderRadius: '10px', padding: '10px 14px', marginBottom: '18px', color: '#bbf7d0', fontSize: '13px' }}>
+            {revealNote}
+          </div>
+        )}
+        <RevealModal
+          open={revealing} onClose={() => setRevealing(false)} ctx={ctx} kind="page" target={page.slug} title={page.title}
+          visibility={page.visibility} allowedUsers={page.allowed_users || []}
+          onDone={res => {
+            setState(st => ({ ...st, page: { ...st.page, visibility: res.visibility, allowed_users: res.allowed_users } }));
+            setRevealNote(res.notified.length ? `👁️ Revelada. Avisados: ${res.notified.join(', ')}.` : '👁️ Revelada.');
+            ctx.reload({ pages: true });
+          }}
+        />
 
         <div style={{ height: '1px', background: 'linear-gradient(90deg, var(--border-card) 0%, transparent 100%)', marginBottom: '28px' }} />
 

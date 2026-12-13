@@ -1,6 +1,9 @@
 import { apiHandler, HttpError, requireMember, requireString, db, check } from '../../../../lib/api';
 import { resolveCampaignIcon } from '../../../../lib/wiki';
 import { removePrefix } from '../../../../lib/storage';
+import { publicThemes } from '../../../../lib/themes';
+import { campaignTemplate } from '../../../../lib/sheetTemplates';
+import { loadMembers } from '../../../../lib/members';
 
 export default apiHandler({
   // Datos de la campaña, tu rol y la lista de miembros.
@@ -8,15 +11,13 @@ export default apiHandler({
     const member = await requireMember(req, req.query.campaign);
 
     const campaign = check(
-      await db().from('campaigns').select('id, name, icon_url, created_by').eq('id', member.campaignId).single()
+      await db().from('campaigns').select('id, name, icon_url, created_by, themes, sheet_preset, sheet_template').eq('id', member.campaignId).single()
     );
-    const members = check(
-      await db()
-        .from('campaign_members')
-        .select('username, role, joined_at')
-        .eq('campaign_id', member.campaignId)
-        .order('joined_at', { ascending: true })
-    );
+    const [members, favorites] = await Promise.all([
+      loadMembers(member.campaignId),
+      db().from('favorites').select('slug').eq('username', member.username).eq('campaign_id', member.campaignId)
+        .order('created_at', { ascending: true }),
+    ]);
 
     res.status(200).json({
       campaign: {
@@ -24,9 +25,11 @@ export default apiHandler({
         name: campaign.name,
         icon: resolveCampaignIcon(campaign),
         createdBy: campaign.created_by,
+        themes: publicThemes(campaign.themes, campaign.id),
+        sheetTemplate: campaignTemplate(campaign),
       },
-      me: { username: member.username, role: member.role },
-      members: members.map(m => ({ username: m.username, role: m.role })),
+      me: { username: member.username, role: member.role, favorites: check(favorites).map(f => f.slug) },
+      members,
     });
   },
 

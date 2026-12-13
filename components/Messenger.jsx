@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { api } from '../lib/client';
+import { Avatar } from './ui';
 
 const S = {
   overlay: { position:'fixed', inset:0, background:'rgba(0,0,0,0.7)', backdropFilter:'blur(4px)', zIndex:60 },
@@ -45,22 +46,25 @@ const S = {
 };
 
 
-// Mensajería de una campaña: cualquier miembro puede escribir a cualquier
-// otro. Los DM aparecen marcados con 👑.
-export default function Messenger({ campaignId, me, members, isOpen, onClose, onUnreadChange }) {
-  const [recipient, setRecipient] = useState('');
+// Mensajería de una campaña: conversaciones privadas y grupos. Los DM
+// aparecen marcados con 👑.
+export default function Messenger({ campaignId, me, members, isOpen, onClose, onUnreadChange, initialConversation = null }) {
+  const [conversations, setConversations] = useState([]);
+  const [selected, setSelected] = useState(null);      // id de conversación
+  const [thread, setThread] = useState(null);          // { conversation, messages }
+  const [composing, setComposing] = useState(false);
+  const [picked, setPicked] = useState([]);            // destinatarios al crear
+  const [groupTitle, setGroupTitle] = useState('');
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
-  const [conversations, setConversations] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [messages, setMessages] = useState([]);
+  const [managing, setManaging] = useState(false);
   const endRef = useRef(null);
 
   const base = `/api/campaigns/${encodeURIComponent(campaignId)}/messages`;
-  const roleOf = Object.fromEntries((members || []).map(m => [m.username, m.role]));
+  const byName = Object.fromEntries((members || []).map(m => [m.username, m]));
   const others = (members || []).filter(m => m.username !== me.username);
-  const label = u => (roleOf[u] === 'dm' ? `👑 ${u}` : u);
+  const label = u => (byName[u]?.role === 'dm' ? `👑 ${u}` : u);
 
   const loadConversations = async () => {
     try {
@@ -70,48 +74,62 @@ export default function Messenger({ campaignId, me, members, isOpen, onClose, on
     } catch (err) { setError(err.message); }
   };
 
-  const loadThread = async other => {
+  const loadThread = async id => {
     try {
-      const data = await api(`${base}?with=${encodeURIComponent(other)}`);
-      setMessages(data.messages);
+      const data = await api(`${base}?conversation=${encodeURIComponent(id)}`);
+      setThread(data);
       loadConversations();
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(err.message); setSelected(null); }
   };
 
   useEffect(() => { if (isOpen) { setError(null); loadConversations(); } }, [isOpen, campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialConversation) { setComposing(false); setThread(null); setSelected(initialConversation); } }, [initialConversation]);
   useEffect(() => { if (isOpen && selected) loadThread(selected); }, [selected, isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [thread?.messages?.length]);
 
-  // Mientras la conversación está abierta, se refresca cada 15 s.
+  // Mientras una conversación está abierta, se refresca cada 15 s.
   useEffect(() => {
     if (!isOpen || !selected) return undefined;
     const t = setInterval(() => loadThread(selected), 15000);
     return () => clearInterval(t);
   }, [isOpen, selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const openConversation = id => { setComposing(false); setManaging(false); setThread(null); setSelected(id); setMessage(''); };
+  const startNew = () => { setSelected(null); setThread(null); setComposing(true); setPicked([]); setGroupTitle(''); setMessage(''); setManaging(false); };
+
   const send = async () => {
-    const to = selected || recipient;
-    if (!to || !message.trim()) return;
-    setSending(true);
-    setError(null);
+    if (!message.trim()) return;
+    setSending(true); setError(null);
     try {
-      await api(base, { method: 'POST', body: { to, message: message.trim() } });
-      setMessage('');
-      if (selected) loadThread(selected);
-      else { setSelected(to); setRecipient(''); }
-      loadConversations();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSending(false);
-    }
+      if (selected) {
+        await api(base, { method: 'POST', body: { conversation: selected, message: message.trim() } });
+        setMessage('');
+        loadThread(selected);
+      } else {
+        const data = await api(base, { method: 'POST', body: { members: picked, title: groupTitle.trim(), message: message.trim() } });
+        setMessage(''); setComposing(false);
+        setSelected(data.conversation);
+      }
+    } catch (err) { setError(err.message); }
+    finally { setSending(false); }
   };
 
-  const back = () => { setSelected(null); setRecipient(''); setMessage(''); loadConversations(); };
+  const patchGroup = async body => {
+    setError(null);
+    try {
+      const data = await api(`${base}?conversation=${encodeURIComponent(selected)}`, { method: 'PATCH', body });
+      if (data.left) { setSelected(null); setThread(null); setManaging(false); loadConversations(); }
+      else loadThread(selected);
+    } catch (err) { setError(err.message); }
+  };
 
   if (!isOpen) return null;
   const fmtTime = iso => new Date(iso).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const isDM = me.role === 'dm';
+  const conv = thread?.conversation;
+
+  const convAvatar = c => (c.isGroup
+    ? <span style={{ width: 34, height: 34, borderRadius: '50%', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-active)', border: '1px solid var(--border)', fontSize: '16px' }}>👥</span>
+    : <Avatar name={c.label} url={byName[c.label]?.avatarUrl} size={34} />);
 
   return (
     <>
@@ -120,19 +138,24 @@ export default function Messenger({ campaignId, me, members, isOpen, onClose, on
         <div style={S.sidebar}>
           <div style={S.sidebarHeader}>
             <span style={S.sidebarTitle}>Mensajes</span>
-            <button style={{ ...S.backBtn, fontSize: '12px' }} onClick={back} title="Nuevo mensaje">✏️ Nuevo</button>
+            <button style={{ ...S.backBtn, fontSize: '12px' }} onClick={startNew} title="Nueva conversación o grupo">✏️ Nuevo</button>
           </div>
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {conversations.length === 0 ? (
               <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-6)', fontSize: '12px' }}>Sin conversaciones</div>
             ) : conversations.map(c => (
-              <button key={c.user} onClick={() => setSelected(c.user)} style={S.convItem(selected === c.user)}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={S.convName}>{label(c.user)}</span>
-                  {c.unread > 0 && <span style={S.unreadBadge}>{c.unread}</span>}
-                </div>
-                <div style={S.convPreview}>{c.lastMessage}</div>
-                <div style={S.convTime}>{fmtTime(c.lastTime)}</div>
+              <button key={c.id} onClick={() => openConversation(c.id)} style={{ ...S.convItem(selected === c.id), display: 'flex', gap: '10px', alignItems: 'center' }}>
+                {convAvatar(c)}
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ ...S.convName, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.isGroup ? c.label : label(c.label)}</span>
+                    {c.unread > 0 && <span style={S.unreadBadge}>{c.unread}</span>}
+                  </span>
+                  <span style={{ ...S.convPreview, display: 'block' }}>
+                    {c.lastMessage ? `${c.isGroup && c.lastSender ? `${c.lastSender === me.username ? 'Tú' : c.lastSender}: ` : ''}${c.lastMessage}` : 'Sin mensajes'}
+                  </span>
+                  <span style={{ ...S.convTime, display: 'block' }}>{fmtTime(c.lastTime)}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -140,8 +163,23 @@ export default function Messenger({ campaignId, me, members, isOpen, onClose, on
 
         <div style={S.main}>
           <div style={S.header}>
-            {selected && <button style={S.backBtn} onClick={back}>←</button>}
-            <span style={S.headerTitle}>{selected ? label(selected) : 'Nuevo mensaje'}</span>
+            {(selected || composing) && <button style={S.backBtn} onClick={() => { setSelected(null); setThread(null); setComposing(false); setManaging(false); }}>←</button>}
+            {conv && (conv.isGroup
+              ? <span style={{ fontSize: '18px' }}>👥</span>
+              : <Avatar name={conv.label} url={byName[conv.label]?.avatarUrl} size={30} />)}
+            <span style={{ ...S.headerTitle, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {conv ? (conv.isGroup ? conv.label : label(conv.label)) : composing ? 'Nueva conversación' : 'Mensajes'}
+              </span>
+              {conv?.isGroup && (
+                <span style={{ color: 'var(--text-5)', fontSize: '11.5px', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {conv.members.map(u => (u === me.username ? 'Tú' : u)).join(', ')}
+                </span>
+              )}
+            </span>
+            {conv?.isGroup && (
+              <button style={{ ...S.backBtn, fontSize: '12px' }} onClick={() => setManaging(m => !m)}>⚙️ Grupo</button>
+            )}
             <button style={S.closeBtn} onClick={onClose}
               onMouseEnter={e => { e.target.style.color = '#f87171'; }}
               onMouseLeave={e => { e.target.style.color = 'var(--text-5)'; }}>✕</button>
@@ -153,18 +191,35 @@ export default function Messenger({ campaignId, me, members, isOpen, onClose, on
             </div>
           )}
 
+          {managing && conv?.isGroup && (
+            <GroupSettings
+              conv={conv} others={others} label={label}
+              onRename={title => patchGroup({ title })}
+              onAdd={add => patchGroup({ add })}
+              onLeave={() => { if (confirm('¿Salir de este grupo?')) patchGroup({ leave: true }); }}
+            />
+          )}
+
           {selected ? (
             <>
               <div style={S.messages}>
-                {messages.length === 0 && (
+                {thread && thread.messages.length === 0 && (
                   <div style={{ color: 'var(--text-6)', fontSize: '13px', textAlign: 'center', marginTop: '24px' }}>Todavía no hay mensajes</div>
                 )}
-                {messages.map(msg => {
+                {(thread?.messages || []).map((msg, i, all) => {
                   const mine = msg.sender_username === me.username;
+                  const showName = !mine && conv?.isGroup && all[i - 1]?.sender_username !== msg.sender_username;
+                  const showAvatar = !mine && all[i + 1]?.sender_username !== msg.sender_username;
                   return (
-                    <div key={msg.id} style={mine ? S.msgMine : S.msgOther}>
-                      <div style={S.msgText}>{msg.message}</div>
-                      <div style={S.msgTime}>{fmtTime(msg.created_at)}</div>
+                    <div key={msg.id} style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '78%' }}>
+                      {!mine && (showAvatar
+                        ? <Avatar name={msg.sender_username} url={byName[msg.sender_username]?.avatarUrl} size={28} />
+                        : <span style={{ width: 28, flexShrink: 0 }} />)}
+                      <div style={{ ...(mine ? S.msgMine : S.msgOther), maxWidth: '100%' }}>
+                        {showName && <div style={{ color: 'var(--accent-2)', fontSize: '11.5px', fontWeight: 700, marginBottom: '3px' }}>{label(msg.sender_username)}</div>}
+                        <div style={S.msgText}>{msg.body}</div>
+                        <div style={S.msgTime}>{fmtTime(msg.created_at)}</div>
+                      </div>
                     </div>
                   );
                 })}
@@ -182,29 +237,75 @@ export default function Messenger({ campaignId, me, members, isOpen, onClose, on
                 </button>
               </div>
             </>
+          ) : composing ? (
+            <div style={{ ...S.emptyState, justifyContent: 'flex-start', overflowY: 'auto' }}>
+              <div style={{ width: '100%', maxWidth: '420px' }}>
+                <div style={{ color: 'var(--text-3)', fontSize: '13px', marginBottom: '8px' }}>
+                  Elige a una persona para hablar en privado, o a varias para crear un grupo.
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px', maxHeight: '260px', overflowY: 'auto' }}>
+                  {others.map(m => {
+                    const on = picked.includes(m.username);
+                    return (
+                      <label key={m.username} style={{
+                        display: 'flex', alignItems: 'center', gap: '10px', padding: '7px 10px', borderRadius: '8px', cursor: 'pointer',
+                        background: on ? 'var(--bg-active)' : 'var(--bg-card)', border: `1px solid ${on ? 'var(--accent)' : 'var(--border-card)'}`,
+                      }}>
+                        <input type="checkbox" checked={on} onChange={() => setPicked(p => (on ? p.filter(x => x !== m.username) : [...p, m.username]))} style={{ accentColor: 'var(--accent)' }} />
+                        <Avatar name={m.username} url={m.avatarUrl} size={28} />
+                        <span style={{ color: 'var(--text-2)', fontSize: '13.5px' }}>{label(m.username)}</span>
+                        {m.mainCharacter && <span style={{ color: 'var(--text-5)', fontSize: '12px' }}>· {m.mainCharacter.name}</span>}
+                      </label>
+                    );
+                  })}
+                  {others.length === 0 && (
+                    <div style={{ color: 'var(--text-6)', fontSize: '12px', textAlign: 'center' }}>Todavía no hay más miembros en esta campaña.</div>
+                  )}
+                </div>
+                {picked.length > 1 && (
+                  <input style={S.select} value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Nombre del grupo (opcional)" maxLength={60} />
+                )}
+                <textarea style={S.bigTextarea} value={message} onChange={e => setMessage(e.target.value)} placeholder="Escribe tu mensaje…" />
+                <button style={S.bigSendBtn(sending || !picked.length || !message.trim())} onClick={send} disabled={sending || !picked.length || !message.trim()}>
+                  {sending ? 'Enviando…' : picked.length > 1 ? `Crear grupo con ${picked.length} personas` : 'Enviar mensaje'}
+                </button>
+              </div>
+            </div>
           ) : (
             <div style={S.emptyState}>
-              <div style={{ fontSize: '40px' }}>{isDM ? '👑' : '📬'}</div>
-              <div style={S.emptyTitle}>Enviar mensaje</div>
-              <div style={{ width: '100%', maxWidth: '360px' }}>
-                <select style={S.select} value={recipient} onChange={e => setRecipient(e.target.value)}>
-                  <option value="">¿A quién?</option>
-                  {others.map(m => <option key={m.username} value={m.username}>{label(m.username)}</option>)}
-                </select>
-                <textarea style={S.bigTextarea} value={message} onChange={e => setMessage(e.target.value)} placeholder="Escribe tu mensaje…" />
-                <button style={S.bigSendBtn(sending || !recipient || !message.trim())} onClick={send} disabled={sending || !recipient || !message.trim()}>
-                  {sending ? 'Enviando…' : 'Enviar mensaje'}
-                </button>
-                {others.length === 0 && (
-                  <div style={{ color: 'var(--text-6)', fontSize: '12px', marginTop: '10px', textAlign: 'center' }}>
-                    Todavía no hay más miembros en esta campaña.
-                  </div>
-                )}
-              </div>
+              <div style={{ fontSize: '40px' }}>{me.role === 'dm' ? '👑' : '📬'}</div>
+              <div style={S.emptyTitle}>Elige una conversación</div>
+              <button style={{ ...S.bigSendBtn(false), width: 'auto', padding: '10px 18px' }} onClick={startNew}>✏️ Nueva conversación o grupo</button>
             </div>
           )}
         </div>
       </div>
     </>
+  );
+}
+
+function GroupSettings({ conv, others, label, onRename, onAdd, onLeave }) {
+  const [title, setTitle] = useState(conv.title || '');
+  const [adding, setAdding] = useState('');
+  const candidates = others.filter(m => !conv.members.includes(m.username));
+  return (
+    <div style={{ margin: '12px 16px 0', padding: '12px', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-card)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <input style={{ ...S.select, marginBottom: 0 }} value={title} onChange={e => setTitle(e.target.value)} placeholder="Nombre del grupo" maxLength={60} />
+        <button style={{ ...S.sendBtn(false), flexShrink: 0 }} onClick={() => onRename(title)}>Renombrar</button>
+      </div>
+      {candidates.length > 0 && (
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <select style={{ ...S.select, marginBottom: 0 }} value={adding} onChange={e => setAdding(e.target.value)}>
+            <option value="">Añadir a alguien…</option>
+            {candidates.map(m => <option key={m.username} value={m.username}>{label(m.username)}</option>)}
+          </select>
+          <button style={{ ...S.sendBtn(!adding), flexShrink: 0 }} disabled={!adding} onClick={() => { onAdd([adding]); setAdding(''); }}>Añadir</button>
+        </div>
+      )}
+      <button onClick={onLeave} style={{ alignSelf: 'flex-start', background: 'rgba(239,68,68,0.12)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.35)', borderRadius: '8px', padding: '6px 12px', fontSize: '12.5px', cursor: 'pointer' }}>
+        Salir del grupo
+      </button>
+    </div>
   );
 }

@@ -1,51 +1,46 @@
-import { useState, useEffect } from 'react';
+// Tema que ve cada usuario dentro de una campaña.
+//
+// Cada uno elige el suyo entre los temas generales y los que el DM creó para
+// esa campaña. Se guarda en este navegador, por campaña. Por defecto, Arcanum.
 
-export const THEMES = {
-  caminapiedras: {
-    name: 'Caminapiedras',
-    swatchGradient: 'linear-gradient(135deg, #1e3a8a, #065f46, #581c87)',
-  },
-  odium: {
-    name: 'Odium',
-    swatchGradient: 'linear-gradient(135deg, #951c0f, #550790, #d8c41a)',
-  },
-  honor: {
-    name: 'Honor',
-    swatchGradient: 'linear-gradient(135deg, #2a9bbd, #c6e3e7, #d8c41a)',
-  },
-  cultivacion: {
-    name: 'Cultivación',
-    swatchGradient: 'linear-gradient(135deg, #495d3a, #287f79, #865743)',
-  },
-  'sangre-espectral': {
-    name: 'Sangre Espectral',
-    swatchGradient: 'linear-gradient(135deg, #91040a, #909090)',
-  },
-  'ojos-de-palah': {
-    name: 'Ojos de Palah',
-    swatchGradient: 'linear-gradient(135deg, #659b69, #d0b774)',
-  },
-};
+import { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_PRESET, MOVED_TO_CAMPAIGN, PRESETS, applyVars, buildVars, isValidChoice, varsForChoice } from '../lib/themes';
 
-export function useTheme() {
-  const [theme, setThemeState] = useState('caminapiedras');
+const choiceKey = id => `arcanum-theme:${id}`;
+
+export function useCampaignTheme(campaign) {
+  const campaignId = campaign?.id;
+  const campaignThemes = campaign?.themes || [];
+  const [stored, setStored] = useState(DEFAULT_PRESET);
 
   useEffect(() => {
-    const saved = localStorage.getItem('wiki-theme') || 'caminapiedras';
-    applyTheme(saved);
-    setThemeState(saved);
-  }, []);
+    if (!campaignId) return;
+    try {
+      // En Caminapiedras se respeta el tema que cada uno tenía en la web antigua.
+      const legacy = campaignId === 'archivo' ? localStorage.getItem('wiki-theme') : null;
+      setStored(localStorage.getItem(choiceKey(campaignId)) || legacy || DEFAULT_PRESET);
+    } catch { setStored(DEFAULT_PRESET); }
+  }, [campaignId]);
 
-  const setTheme = (name) => {
-    applyTheme(name);
-    setThemeState(name);
-    localStorage.setItem('wiki-theme', name);
-  };
+  // Quien tenía elegido uno de los temas del Cosmere sigue con él (ahora es
+  // de la campaña). Si el DM borró el tema que tenías, vuelves a Arcanum.
+  const wanted = MOVED_TO_CAMPAIGN.includes(stored) ? `c:${stored}` : stored;
+  const choice = isValidChoice(wanted, campaignThemes) ? wanted : DEFAULT_PRESET;
 
-  return { theme, setTheme };
+  const themesJson = JSON.stringify(campaignThemes);
+  useEffect(() => {
+    if (campaignId) applyVars(varsForChoice(choice, campaignThemes), campaignId);
+  }, [campaignId, choice, themesJson]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setChoice = useCallback(value => {
+    setStored(value);
+    try { localStorage.setItem(choiceKey(campaignId), value); } catch {}
+  }, [campaignId]);
+
+  return { choice, setChoice };
 }
 
-function applyTheme(t) {
-  document.documentElement.setAttribute('data-theme', t);
-  document.body.setAttribute('data-theme', t);
+// Fuera de las campañas (lista de campañas, cuenta…) siempre se ve Arcanum.
+export function applyAppTheme() {
+  applyVars(buildVars(PRESETS[DEFAULT_PRESET]));
 }

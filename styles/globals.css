@@ -22,86 +22,41 @@ body {
 
 /* Shared base — all themes use glass panels over gradient background */
 :root {
-  --bg:        transparent;
-  --bg-panel:  rgba(0,0,0,0.45);
-  --bg-card:   rgba(255,255,255,0.07);
-  --bg-input:  rgba(0,0,0,0.28);
-  --bg-hover:  rgba(255,255,255,0.1);
-  --bg-active: rgba(255,255,255,0.17);
-
-  --border:       rgba(255,255,255,0.13);
-  --border-card:  rgba(255,255,255,0.1);
-  --border-input: rgba(255,255,255,0.2);
-
-  --text-1: #ffffff;
-  --text-2: rgba(255,255,255,0.92);
-  --text-3: rgba(255,255,255,0.78);
+  --bg: transparent;
   --text-4: rgba(255,255,255,0.55);
   --text-5: rgba(255,255,255,0.42);
   --text-6: rgba(255,255,255,0.32);
   --text-7: rgba(255,255,255,0.22);
 
-  /* Caminapiedras — default */
-  --body-gradient: linear-gradient(135deg, #1e3a8a 0%, #065f46 50%, #581c87 100%);
-  --accent:     #60a5fa;
-  --accent-2:   #93c5fd;
-  --accent-dim: #3b82f6;
-  --nav-border: #93c5fd;
-  --logo-color: #93c5fd;
+  /* Arcanum, el tema por defecto (mismos valores que genera lib/themes.js) */
+  --body-gradient: radial-gradient(ellipse 70% 55% at 50% 30%, rgba(88,46,150,0.32) 0%, transparent 70%), radial-gradient(ellipse 90% 45% at 50% 110%, rgba(214,120,40,0.17) 0%, transparent 70%), linear-gradient(180deg, #0d0a15 0%, #07060b 100%);
+  --accent: #d9b45a;
+  --accent-2: #f3dc9a;
+  --accent-dim: #776332;
+  --accent-contrast: #1e190d;
+  --nav-border: #d9b45a;
+  --logo-color: #f3dc9a;
+  --font-display: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --avatar-end: #3e2069;
+  --notes-btn: linear-gradient(135deg, #776332, #b8994d);
+  --strong: #e1c37b;
+  --bg-panel: rgba(10,8,16,0.8);
+  --bg-card: rgba(217,180,90,0.045);
+  --bg-input: rgba(0,0,0,0.42);
+  --bg-hover: rgba(217,180,90,0.08);
+  --bg-active: rgba(217,180,90,0.15);
+  --border: rgba(217,180,90,0.18);
+  --border-card: rgba(217,180,90,0.12);
+  --border-input: rgba(217,180,90,0.24);
+  --text-1: #fdfbf5;
+  --text-2: rgba(253,251,245,0.92);
+  --text-3: rgba(253,251,245,0.78);
 
   --btn-disabled-bg:   rgba(0,0,0,0.25);
   --btn-disabled-text: rgba(255,255,255,0.3);
 }
 
-/* Odium — Red, Purple, Gold */
-:root[data-theme="odium"] {
-  --body-gradient: linear-gradient(135deg, #6b0010 0%, #2a0040 50%, #5a4a00 100%);
-  --accent:     #d8c41a;
-  --accent-2:   #f0d840;
-  --accent-dim: #a89015;
-  --nav-border: #d8c41a;
-  --logo-color: #d8c41a;
-}
-
-/* Honor — Blue, White, Gold */
-:root[data-theme="honor"] {
-  --body-gradient: linear-gradient(135deg, #0d4a60 0%, #1a7a96 50%, #5a4800 100%);
-  --accent:     #2a9bbd;
-  --accent-2:   #c6e3e7;
-  --accent-dim: #1a7a96;
-  --nav-border: #2a9bbd;
-  --logo-color: #c6e3e7;
-}
-
-/* Cultivación — Green, Turquoise, Brown */
-:root[data-theme="cultivacion"] {
-  --body-gradient: linear-gradient(135deg, #2a3820 0%, #1a5a56 50%, #4a2a18 100%);
-  --accent:     #287f79;
-  --accent-2:   #3db5ae;
-  --accent-dim: #1d5f5c;
-  --nav-border: #287f79;
-  --logo-color: #3db5ae;
-}
-
-/* Sangre Espectral — Red, Gray */
-:root[data-theme="sangre-espectral"] {
-  --body-gradient: linear-gradient(135deg, #3a0005 0%, #91040a 50%, #4a4a4a 100%);
-  --accent:     #c0202a;
-  --accent-2:   #e05060;
-  --accent-dim: #91040a;
-  --nav-border: #c0202a;
-  --logo-color: #e05060;
-}
-
-/* Ojos de Palah — Green, Gold */
-:root[data-theme="ojos-de-palah"] {
-  --body-gradient: linear-gradient(135deg, #1e4020 0%, #4a7a4e 50%, #6a5530 100%);
-  --accent:     #d0b774;
-  --accent-2:   #e8d090;
-  --accent-dim: #a88a50;
-  --nav-border: #d0b774;
-  --logo-color: #659b69;
-}
+/* El resto de temas (y los de cada campaña) los genera lib/themes.js. */
 
 /* Single body rule — uses the variable set by whichever theme is active */
 body {
@@ -109,6 +64,13 @@ body {
   background-attachment: fixed;
   min-height: 100vh;
 }
+
+/* Titulares con la letra del tema (inherit = la normal) */
+h1 { font-family: var(--font-display); }
+.prose-invert h1, .prose-invert h2, .prose-invert h3 { font-family: var(--font-display); letter-spacing: 0.02em; }
+.prose-invert h1 { color: var(--accent-2); }
+.prose-invert strong, .notes-preview strong { color: var(--strong, #f59e0b) !important; }
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 
 /* ── Scrollbar ────────────────────────────────────────────────────────────────── */
 

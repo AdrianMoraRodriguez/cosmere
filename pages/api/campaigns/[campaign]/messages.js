@@ -1,80 +1,119 @@
+// Mensajes de la campaña: conversaciones privadas y de grupo.
+//
+//   GET                        → tus conversaciones (con no leídos) y el total sin leer
+//   GET ?conversation=id       → mensajes de esa conversación (y la marca como leída)
+//   POST { conversation, message }        → escribir en una conversación
+//   POST { to: 'Usuario', message }       → escribir en privado (crea la conversación)
+//   POST { members: [...], title, message } → crear un grupo con un primer mensaje
+//   PATCH ?conversation=id { title?, add?: [...], leave?: true } → gestionar un grupo
+
 import { apiHandler, HttpError, requireMember, requireString, db, check } from '../../../../lib/api';
-import { notifyNewMessage } from '../../../../lib/telegram';
+import {
+  campaignUsernames, conversationLabel, createGroup, directConversation, postMessage, requireConversation,
+} from '../../../../lib/conversations';
+import { markRead } from '../../../../lib/notify';
+
+const MAX_GROUP = 30;
 
 export default apiHandler({
-  //   (sin parámetros)  → tus conversaciones en esta campaña
-  //   ?with=Usuario     → mensajes con ese usuario (y los marca como leídos)
   GET: async (req, res) => {
     const member = await requireMember(req, req.query.campaign);
     const me = member.username;
     res.setHeader('Cache-Control', 'private, no-store');
 
-    if (typeof req.query.with === 'string' && req.query.with) {
-      const other = req.query.with;
+    if (typeof req.query.conversation === 'string' && req.query.conversation) {
+      const conv = await requireConversation(member.campaignId, req.query.conversation, me);
       const messages = check(
-        await db()
-          .from('dm_messages')
-          .select('id, sender_username, recipient_username, message, read, created_at')
-          .eq('campaign_id', member.campaignId)
-          .in('sender_username', [me, other])
-          .in('recipient_username', [me, other])
-          .order('created_at', { ascending: true })
-      ).filter(m => m.sender_username !== m.recipient_username);
-
-      const unreadIds = messages.filter(m => m.recipient_username === me && !m.read).map(m => m.id);
-      if (unreadIds.length) {
-        check(await db().from('dm_messages').update({ read: true }).in('id', unreadIds));
-      }
-      return res.status(200).json({ messages });
+        await db().from('messages').select('id, sender_username, body, created_at')
+          .eq('conversation_id', conv.id).order('created_at', { ascending: true })
+      );
+      check(await db().from('conversation_members').update({ last_read_at: new Date().toISOString() })
+        .eq('conversation_id', conv.id).eq('username', me));
+      await markRead(me, { ref: `conv:${conv.id}` });
+      return res.status(200).json({
+        conversation: {
+          id: conv.id, isGroup: conv.is_group, title: conv.title,
+          label: conversationLabel(conv, me), members: conv.members.map(m => m.username),
+        },
+        messages,
+      });
     }
 
-    const rows = check(
-      await db()
-        .from('dm_messages')
-        .select('sender_username, recipient_username, message, read, created_at')
-        .eq('campaign_id', member.campaignId)
-        .or(`sender_username.eq."${me.replace(/"/g, '\\"')}",recipient_username.eq."${me.replace(/"/g, '\\"')}"`)
-        .order('created_at', { ascending: false })
-    );
-
-    const byUser = new Map();
-    for (const msg of rows) {
-      const other = msg.sender_username === me ? msg.recipient_username : msg.sender_username;
-      if (!byUser.has(other)) {
-        byUser.set(other, { user: other, lastMessage: msg.message, lastTime: msg.created_at, unread: 0 });
-      }
-      if (msg.recipient_username === me && !msg.read) byUser.get(other).unread += 1;
-    }
-    const conversations = [...byUser.values()];
-    res.status(200).json({
-      conversations,
-      unread: conversations.reduce((sum, c) => sum + c.unread, 0),
-    });
+    const rows = check(await db().rpc('conversation_summaries', { p_campaign: member.campaignId, p_username: me })) || [];
+    const conversations = rows.map(r => ({
+      id: r.id,
+      isGroup: r.is_group,
+      title: r.title,
+      members: r.members || [],
+      label: r.is_group
+        ? (r.title || (r.members || []).filter(u => u !== me).join(', '))
+        : ((r.members || []).find(u => u !== me) || me),
+      lastMessage: r.last_body,
+      lastSender: r.last_sender,
+      lastTime: r.last_time,
+      unread: Number(r.unread) || 0,
+    }));
+    res.status(200).json({ conversations, unread: conversations.reduce((s, c) => s + c.unread, 0) });
   },
 
   POST: async (req, res) => {
     const member = await requireMember(req, req.query.campaign);
-    const to = requireString(req.body?.to, 'el destinatario', { max: 24 });
+    const me = member.username;
     const message = requireString(req.body?.message, 'el mensaje', { max: 4000 });
-    if (to === member.username) throw new HttpError(400, 'No puedes enviarte mensajes a ti mismo');
+    let conversationId;
 
-    const recipient = check(
-      await db().from('campaign_members').select('username')
-        .eq('campaign_id', member.campaignId).eq('username', to).maybeSingle()
-    );
-    if (!recipient) throw new HttpError(404, `${to} no está en esta campaña`);
+    if (req.body?.conversation) {
+      conversationId = req.body.conversation;
+    } else if (Array.isArray(req.body?.members)) {
+      const wanted = [...new Set(req.body.members.map(String))].filter(u => u !== me);
+      if (wanted.length === 0) throw new HttpError(400, 'Elige al menos a una persona');
+      if (wanted.length > MAX_GROUP) throw new HttpError(400, `Máximo ${MAX_GROUP} personas por grupo`);
+      const valid = await campaignUsernames(member.campaignId, wanted);
+      const missing = wanted.filter(u => !valid.includes(u));
+      if (missing.length) throw new HttpError(404, `${missing.join(', ')} no está en esta campaña`);
+      if (valid.length === 1) {
+        conversationId = await directConversation(member.campaignId, me, valid[0]);
+      } else {
+        const title = String(req.body.title || '').trim().slice(0, 60) || null;
+        conversationId = await createGroup(member.campaignId, me, valid, title);
+      }
+    } else {
+      const to = requireString(req.body?.to, 'el destinatario', { max: 24 });
+      if (to === me) throw new HttpError(400, 'No puedes enviarte mensajes a ti mismo');
+      const valid = await campaignUsernames(member.campaignId, [to]);
+      if (!valid.length) throw new HttpError(404, `${to} no está en esta campaña`);
+      conversationId = await directConversation(member.campaignId, me, to);
+    }
 
-    const saved = check(
-      await db()
-        .from('dm_messages')
-        .insert({ campaign_id: member.campaignId, sender_username: member.username, recipient_username: to, message })
-        .select('id, sender_username, recipient_username, message, read, created_at')
-        .single()
-    );
+    const conv = await requireConversation(member.campaignId, conversationId, me);
+    const saved = await postMessage(conv, me, message);
+    res.status(201).json({ conversation: conv.id, message: saved });
+  },
 
-    const campaign = check(await db().from('campaigns').select('name').eq('id', member.campaignId).single());
-    await notifyNewMessage({ campaignName: campaign.name, sender: member.username, recipient: to, message });
+  PATCH: async (req, res) => {
+    const member = await requireMember(req, req.query.campaign);
+    const me = member.username;
+    const conv = await requireConversation(member.campaignId, req.query.conversation, me);
+    if (!conv.is_group) throw new HttpError(400, 'Solo se pueden cambiar los grupos');
 
-    res.status(201).json({ message: saved });
+    if (req.body?.leave) {
+      check(await db().from('conversation_members').delete().eq('conversation_id', conv.id).eq('username', me));
+      if (conv.members.length <= 1) check(await db().from('conversations').delete().eq('id', conv.id));
+      return res.status(200).json({ ok: true, left: true });
+    }
+    if (req.body?.title !== undefined) {
+      const title = String(req.body.title || '').trim().slice(0, 60) || null;
+      check(await db().from('conversations').update({ title }).eq('id', conv.id));
+    }
+    if (Array.isArray(req.body?.add) && req.body.add.length) {
+      const current = conv.members.map(m => m.username);
+      const wanted = [...new Set(req.body.add.map(String))].filter(u => !current.includes(u));
+      if (current.length + wanted.length > MAX_GROUP) throw new HttpError(400, `Máximo ${MAX_GROUP} personas por grupo`);
+      const valid = await campaignUsernames(member.campaignId, wanted);
+      if (valid.length) {
+        check(await db().from('conversation_members').insert(valid.map(username => ({ conversation_id: conv.id, username }))));
+      }
+    }
+    res.status(200).json({ ok: true });
   },
 });
