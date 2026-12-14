@@ -175,7 +175,7 @@ function AutoText({ value, onChange }) {
   );
 }
 
-function NpcTab({ ctx, tables }) {
+function NpcTab({ ctx, tables, onCreateTable }) {
   const router = useRouter();
   const [sources, setSources] = useState(() => {
     try { return JSON.parse(localStorage.getItem(`arcanum-npc-sources:${ctx.campaign.id}`) || '{}'); } catch { return {}; }
@@ -232,22 +232,35 @@ function NpcTab({ ctx, tables }) {
       </Card>
       <Card style={{ alignSelf: 'start' }}>
         <details open={sourcesOpen}>
-        <summary style={{ color: 'var(--text-1)', fontSize: '14px', fontWeight: 700, margin: '0 0 6px', cursor: 'pointer' }}>De dónde sale cada cosa</summary>
-        <p style={{ color: 'var(--text-5)', fontSize: '12.5px', margin: '0 0 12px', lineHeight: 1.5 }}>
-          Por defecto se usan listas genéricas de fantasía. Elige una de tus tablas para que salgan nombres o rasgos de tu mundo.
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {NPC_FIELDS.map(f => (
-            <label key={f.id} style={{ display: 'flex', flexDirection: 'column', gap: '3px', color: 'var(--text-4)', fontSize: '12px' }}>
-              {f.label}
-              <select value={sources[f.id] || ''} onChange={e => setSource(f.id, e.target.value)}
-                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-input)', borderRadius: '7px', padding: '7px 8px', color: 'var(--text-2)', fontSize: '14px' }}>
-                <option value="">Lista integrada</option>
-                {tables.map(t => <option key={t.id} value={t.id}>Tabla: {t.name}</option>)}
-              </select>
-            </label>
-          ))}
-        </div>
+        <summary style={{ color: 'var(--text-1)', fontSize: '14px', fontWeight: 700, margin: '0 0 6px', cursor: 'pointer' }}>Usar mis tablas</summary>
+        {tables.length === 0 ? (
+          <div style={{ color: 'var(--text-5)', fontSize: '13px', lineHeight: 1.55 }}>
+            <p style={{ margin: '0 0 10px' }}>
+              Ahora los PNJ salen de listas genéricas de fantasía. Si creas tus propias tablas (por ejemplo «Nombres alezi» o
+              «Oficios de Kharbranth»), aquí podrás elegir que cada rasgo salga de ellas.
+            </p>
+            {onCreateTable && <Button size="sm" onClick={onCreateTable}>🎲 Crear una tabla</Button>}
+          </div>
+        ) : (
+          <>
+            <p style={{ color: 'var(--text-5)', fontSize: '12.5px', margin: '0 0 12px', lineHeight: 1.5 }}>
+              Cada rasgo sale de una lista genérica de fantasía. Elige una de tus tablas para que salga de tu mundo
+              (por ejemplo, tus nombres en «Nombre»). Se recuerda para la próxima vez.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {NPC_FIELDS.map(f => (
+                <label key={f.id} style={{ display: 'flex', flexDirection: 'column', gap: '3px', color: 'var(--text-4)', fontSize: '12px' }}>
+                  {f.label}
+                  <select value={sources[f.id] || ''} onChange={e => setSource(f.id, e.target.value)}
+                    style={{ background: 'var(--bg-input)', border: `1px solid ${sources[f.id] ? 'var(--accent)' : 'var(--border-input)'}`, borderRadius: '7px', padding: '7px 8px', color: 'var(--text-2)', fontSize: '14px' }}>
+                    <option value="">Lista genérica</option>
+                    {tables.map(t => <option key={t.id} value={t.id}>🎲 {t.name}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
         </details>
       </Card>
     </div>
@@ -286,7 +299,7 @@ function Tables({ ctx }) {
         </div>
       )}
       {view === 'pnj' && ctx.isDM
-        ? <NpcTab ctx={ctx} tables={tables} />
+        ? <NpcTab ctx={ctx} tables={tables} onCreateTable={() => setView('tablas')} />
         : <TablesTab ctx={ctx} tables={tables} reload={load} />}
     </div>
   );
