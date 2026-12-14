@@ -8,6 +8,7 @@ import { UserMenu } from './AppHeader';
 import NotificationBell from './NotificationBell';
 import SearchPalette from './SearchPalette';
 import { campaignBase, encodeWikiSlug, wikiHref } from '../lib/wiki';
+import { useLive } from '../lib/live';
 
 export { encodeWikiSlug };
 
@@ -25,6 +26,33 @@ function TimelineIcon() {
   return (
     <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
       <path strokeLinecap="round" strokeLinejoin="round" d="M6 3v18M6 6h9l-2 2.5L15 11H6M6 14h11l-2 2.5 2 2.5H6" />
+    </svg>
+  );
+}
+
+function MapIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 4L3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5 9 4z" />
+      <path d="M9 4v13M15 6.5v13" />
+    </svg>
+  );
+}
+
+function SwordsIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2" />
+      <path d="M9.5 6.5L13 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2" />
+    </svg>
+  );
+}
+
+function MegaphoneIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10v4a1 1 0 001 1h3l6 4V5L7 9H4a1 1 0 00-1 1z" />
+      <path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" />
     </svg>
   );
 }
@@ -673,6 +701,9 @@ const ICON_MAP = {
   timeline:  TimelineIcon,
   graph:     GraphIcon,
   dice:      DiceIcon,
+  swords:    SwordsIcon,
+  map:       MapIcon,
+  megaphone: MegaphoneIcon,
   users:     UsersIcon,
   person:    PersonIcon,
   book:      BookIcon,
@@ -724,7 +755,7 @@ function SectionLabel({ children }) {
   );
 }
 
-function NavItem({ href, iconKey, label, active }) {
+function NavItem({ href, iconKey, label, active, badge }) {
   const Icon = ICON_MAP[iconKey] || PageIcon;
   return (
     <Link href={href} style={{
@@ -746,7 +777,23 @@ function NavItem({ href, iconKey, label, active }) {
         <Icon />
       </span>
       <span style={{ flex: 1, lineHeight: 1.3 }}>{label}</span>
+      {badge}
     </Link>
+  );
+}
+
+// Como NavItem, pero es un botón (abre algo en vez de navegar).
+function NavButton({ iconKey, label, onClick }) {
+  const Icon = ICON_MAP[iconKey] || PageIcon;
+  return (
+    <button type="button" onClick={onClick} style={{
+      display: 'flex', alignItems: 'center', gap: '9px', padding: '6px 10px', borderRadius: '6px', marginBottom: '1px',
+      width: '100%', textAlign: 'left', background: 'transparent', border: 'none', borderLeft: '2px solid transparent',
+      color: 'var(--text-4)', fontSize: '13px', cursor: 'pointer', fontFamily: 'inherit',
+    }}>
+      <span style={{ color: 'var(--text-5)', flexShrink: 0 }}><Icon /></span>
+      <span style={{ flex: 1, lineHeight: 1.3 }}>{label}</span>
+    </button>
   );
 }
 
@@ -782,6 +829,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
   const router = useRouter();
   const base = campaignBase(campaign.id);
   const isDM = me.role === 'dm';
+  const live = useLive(campaign.id);
   const isWikiHome = router.asPath.split('?')[0] === `${base}/wiki`;
   const { choice: theme, setChoice: setTheme } = useCampaignTheme(campaign);
   // Opciones del selector: Arcanum, los de esta campaña y el resto de generales.
@@ -951,6 +999,19 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
           <NavItem href={`${base}/cronologia`} iconKey="timeline" label="Cronología" active={path === `${base}/cronologia`} />
           <NavItem href={`${base}/grafo`} iconKey="graph" label="Grafo" active={path === `${base}/grafo`} />
           <NavItem href={`${base}/tablas`} iconKey="dice" label={isDM ? 'Herramientas del DM' : 'Tablas aleatorias'} active={path === `${base}/tablas`} />
+          {(isDM || live.activeMapId) && (
+            <NavItem
+              href={`${base}/combate`} iconKey="swords" label="Combate" active={path === `${base}/combate`}
+              badge={live.activeMapId ? (
+                <span title="Hay un combate en curso" style={{
+                  fontSize: '10px', fontWeight: 800, letterSpacing: '0.04em', padding: '2px 7px', borderRadius: '99px',
+                  background: 'rgba(239,68,68,0.18)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.45)',
+                  animation: 'arcanum-pulse 1.6s ease-in-out infinite',
+                }}>EN CURSO</span>
+              ) : null}
+            />
+          )}
+          {isDM && <NavButton iconKey="megaphone" label="Enseñar ahora" onClick={() => { setDrawerOpen(false); window.dispatchEvent(new CustomEvent('arcanum:show', { detail: {} })); }} />}
 
           {favoritePages.length > 0 && (
             <>

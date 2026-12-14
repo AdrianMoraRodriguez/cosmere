@@ -115,3 +115,20 @@ h1 { font-family: var(--font-display); }
   .wl-hide-mobile { display: none !important; }
   .wl-show-mobile { display: block !important; }
 }
+
+/* Botones flotantes ocultos en el móvil en páginas que los necesitan libres (combate). */
+@media (max-width: 760px) {
+  .ft-hide-mobile { display: none; }
+}
+
+@keyframes arcanum-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* Números sin flechitas (en las tarjetas de combate estorban). */
+.arcanum-no-spin { -moz-appearance: textfield; appearance: textfield; }
+.arcanum-no-spin::-webkit-outer-spin-button,
+.arcanum-no-spin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+.ft-hide-all { display: none; }

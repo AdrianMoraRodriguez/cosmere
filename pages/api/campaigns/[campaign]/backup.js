@@ -15,14 +15,15 @@ export default apiHandler({
   GET: async (req, res) => {
     const member = await requireMember(req, req.query.campaign, { dm: true });
     const id = member.campaignId;
-    const [campaign, pages, sheets, events, tables, members, files] = await Promise.all([
+    const [campaign, pages, sheets, events, tables, members, files, encounters] = await Promise.all([
       db().from('campaigns').select('id, name, icon_url, themes, sheet_preset, sheet_template, created_at').eq('id', id).single(),
-      db().from('pages').select('slug, title, content, visibility, allowed_users, spoilers, is_index, is_subindex, updated_at').eq('campaign_id', id).order('slug'),
+      db().from('pages').select('slug, title, content, visibility, allowed_users, spoilers, is_index, is_subindex, kind, enemy, updated_at').eq('campaign_id', id).order('slug'),
       db().from('character_sheets').select('id, username, character_name, data, image_url, created_at, updated_at').eq('campaign', id),
       db().from('timeline_events').select('*').eq('campaign_id', id).order('sort_key', { ascending: true }),
       db().from('random_tables').select('name, description, visibility, entries').eq('campaign_id', id).order('name'),
       loadMembers(id),
       listPrefix(id, { recursive: false }),
+      db().from('encounters').select('name, combatants, updated_at').eq('campaign_id', id).order('updated_at', { ascending: false }),
     ]);
     const c = check(campaign);
 
@@ -62,6 +63,7 @@ export default apiHandler({
       sheets: sheetList.map(({ image_url: _, ...s }) => s),
       events: eventList.map(({ imageUrl: _, ...e }) => e),
       tables: check(tables),
+      encounters: encounters.error ? [] : encounters.data,
       images,
     });
   },

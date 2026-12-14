@@ -163,6 +163,21 @@ def to_bool(value):
     return str(value).strip().lower() in ("true", "yes", "sí", "si", "1")
 
 
+def parse_enemy(fm):
+    """Frontmatter de un enemigo: tipo: enemigo · pv: 20-30 · combate: "notas"."""
+    tipo = str(fm.get("tipo", fm.get("type", ""))).strip().lower()
+    if tipo not in ("enemigo", "enemy"):
+        return "page", {}
+    pv = str(fm.get("pv", fm.get("hp", "1"))).strip()
+    m = re.match(r"^(\d+)\s*(?:[-–—]\s*(\d+))?$", pv)
+    lo, hi = (int(m.group(1)), int(m.group(2) or m.group(1))) if m else (1, 1)
+    lo, hi = max(1, min(lo, 99999)), max(1, min(hi, 99999))
+    if hi < lo:
+        lo, hi = hi, lo
+    notes = str(fm.get("combate", fm.get("notas_combate", "")) or "").strip()[:1000]
+    return "enemy", {"hpMin": lo, "hpMax": hi, "notes": notes}
+
+
 def read_note(path, campaign_dir):
     raw = path.read_bytes()
     text = raw.decode("utf-8")
@@ -181,6 +196,7 @@ def read_note(path, campaign_dir):
     rel = path.relative_to(campaign_dir)
     slug = str(rel.with_suffix("")).replace("\\", "/")
     title = str(fm.get("title") or rel.stem)
+    kind, enemy = parse_enemy(fm)
 
     return {
         "slug": slug,
@@ -191,6 +207,8 @@ def read_note(path, campaign_dir):
         "spoilers": to_bool(fm.get("spoilers", False)),
         "is_index": to_bool(fm.get("is_index", False)),
         "is_subindex": to_bool(fm.get("is_subindex", False)),
+        "kind": kind,
+        "enemy": enemy,
         "hash": hashlib.sha256(raw).hexdigest(),
     }
 
@@ -214,7 +232,7 @@ def keep_revealed(page, fields):
 
 
 def note_meta(note):
-    return {k: note[k] for k in ("title", "visibility", "allowed_users", "spoilers", "is_index", "is_subindex")}
+    return {k: note[k] for k in ("title", "visibility", "allowed_users", "spoilers", "is_index", "is_subindex", "kind", "enemy")}
 
 
 def image_refs(content):
@@ -336,7 +354,7 @@ def sync_campaign(db, folder, campaign_id, args, images_index):
     for slug, note in sorted(notes.items()):
         page = existing.get(slug)
         stamp = now_iso()
-        fields = {k: note[k] for k in ("title", "content", "visibility", "allowed_users", "spoilers", "is_index", "is_subindex")}
+        fields = {k: note[k] for k in ("title", "content", "visibility", "allowed_users", "spoilers", "is_index", "is_subindex", "kind", "enemy")}
 
         if page is None:
             created.append(slug)

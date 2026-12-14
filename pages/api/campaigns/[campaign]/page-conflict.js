@@ -1,4 +1,5 @@
 import { apiHandler, HttpError, requireMember, db, check } from '../../../../lib/api';
+import { normalizeEnemy } from '../../../../lib/enemies';
 import { normalizeSlug } from '../../../../lib/wiki';
 import { loadPage } from '../../../../lib/pages';
 
@@ -43,6 +44,7 @@ export default apiHandler({
         ...(typeof meta.spoilers === 'boolean' ? { spoilers: meta.spoilers } : {}),
         ...(typeof meta.is_index === 'boolean' ? { is_index: meta.is_index } : {}),
         ...(typeof meta.is_subindex === 'boolean' ? { is_subindex: meta.is_subindex } : {}),
+        ...(meta.kind === 'enemy' || meta.kind === 'page' ? { kind: meta.kind, enemy: meta.kind === 'enemy' ? normalizeEnemy(meta.enemy) : {} } : {}),
       });
     }
 

@@ -10,6 +10,8 @@ import NotesButton from './NotesButton';
 import NotesPanel from './NotesPanel';
 import MessageButton from './MessageButton';
 import Messenger from './Messenger';
+import ShowCenter from './ShowCenter';
+import CombatToast from './CombatToast';
 import { Loading, Screen } from './ui';
 import { useCampaign } from '../hooks/useCampaign';
 import { api } from '../lib/client';
@@ -48,10 +50,17 @@ function FloatingTools({ ctx }) {
     return () => { alive = false; clearInterval(t); };
   }, [campaignId]);
 
+  // En el combate, en el móvil, los botones flotantes taparían los de las tarjetas.
+  const onCombat = router.pathname === '/c/[campaign]/combate';
+  // El DM tiene ahí el panel de enemigos: los botones flotantes taparían sus tarjetas.
+  const hideClass = onCombat ? (ctx.isDM ? 'ft-hide-all' : 'ft-hide-mobile') : undefined;
+
   return (
     <>
-      <NotesButton onClick={() => setNotesOpen(true)} />
-      <MessageButton onClick={() => setMessagesOpen(true)} unreadCount={unread} isDM={ctx.isDM} />
+      <div className={hideClass}>
+        <NotesButton onClick={() => setNotesOpen(true)} />
+        <MessageButton onClick={() => setMessagesOpen(true)} unreadCount={unread} isDM={ctx.isDM} />
+      </div>
       <NotesPanel campaignId={campaignId} isOpen={notesOpen} onClose={() => setNotesOpen(false)} />
       <Messenger
         campaignId={campaignId}
@@ -62,6 +71,8 @@ function FloatingTools({ ctx }) {
         onUnreadChange={setUnread}
         initialConversation={initialConversation}
       />
+      <ShowCenter ctx={ctx} />
+      <CombatToast campaignId={campaignId} isDM={ctx.isDM} />
     </>
   );
 }

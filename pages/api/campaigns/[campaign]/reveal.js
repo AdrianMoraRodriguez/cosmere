@@ -9,23 +9,10 @@ import { apiHandler, HttpError, requireMember, db, check } from '../../../../lib
 import { canViewPage, normalizeSlug, wikiHref } from '../../../../lib/wiki';
 import { loadPage } from '../../../../lib/pages';
 import { notify } from '../../../../lib/notify';
+import { campaignPlayers, openedVisibility } from '../../../../lib/reveal';
 
-async function players(campaignId) {
-  return check(
-    await db().from('campaign_members').select('username').eq('campaign_id', campaignId).eq('role', 'player')
-  ).map(r => r.username);
-}
-
-function opened(item, to, playerList) {
-  if (to === 'all') return { visibility: 'all', allowed_users: [] };
-  if (!Array.isArray(to) || !to.length) throw new HttpError(400, 'Elige a quién revelarlo');
-  const wanted = to.map(String);
-  const bad = wanted.filter(u => !playerList.includes(u));
-  if (bad.length) throw new HttpError(400, `${bad.join(', ')} no es jugador de esta campaña`);
-  if (item.visibility === 'all') return { visibility: 'all', allowed_users: [] };
-  const current = item.visibility === 'players' ? item.allowed_users || [] : [];
-  return { visibility: 'players', allowed_users: [...new Set([...current, ...wanted])] };
-}
+const players = campaignPlayers;
+const opened = openedVisibility;
 
 export default apiHandler({
   POST: async (req, res) => {

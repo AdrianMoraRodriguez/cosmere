@@ -7,6 +7,7 @@ import { getHubConfig, getVirtualSubpage } from '../../../../lib/characterHubs';
 import { encodeWikiSlug, wikiHref } from '../../../../lib/wiki';
 import { api } from '../../../../lib/client';
 import RevealModal from '../../../../components/RevealModal';
+import { hpRangeLabel } from '../../../../lib/enemies';
 
 // ─── Hub card (shown on hub pages instead of content) ─────────────────────────
 function HubCard({ href, icon, label, description, available }) {
@@ -190,6 +191,31 @@ function FavoriteButton({ ctx, slug }) {
   );
 }
 
+// Datos de combate de un enemigo (solo el DM).
+function EnemyCard({ campaignId, page }) {
+  const e = page.enemy;
+  return (
+    <div style={{
+      display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '22px', padding: '12px 16px',
+      borderRadius: '12px', background: 'rgba(239,68,68,0.07)', border: '1px solid rgba(239,68,68,0.28)',
+    }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '64px' }}>
+        <span style={{ color: '#fca5a5', fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.08em' }}>PV</span>
+        <span style={{ color: 'var(--text-1)', fontSize: '22px', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{hpRangeLabel(e)}</span>
+      </div>
+      <div style={{ flex: '1 1 220px', color: 'var(--text-3)', fontSize: '13.5px', lineHeight: 1.45 }}>
+        {e.notes || <span style={{ color: 'var(--text-6)' }}>Sin notas de combate</span>}
+      </div>
+      <Link href={`/c/${encodeURIComponent(campaignId)}/combate?anadir=${encodeURIComponent(page.slug)}`} style={{
+        padding: '7px 12px', borderRadius: '8px', background: 'var(--accent)', color: 'var(--accent-contrast)',
+        fontSize: '12.5px', fontWeight: 700, textDecoration: 'none', flexShrink: 0,
+      }}>
+        ⚔️ Añadir a un combate
+      </Link>
+    </div>
+  );
+}
+
 function WikiPageView({ ctx }) {
   const router = useRouter();
   const { campaign, pages, me, isDM } = ctx;
@@ -287,8 +313,8 @@ function WikiPageView({ ctx }) {
       )}
 
       <article>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' }}>
-          <h1 style={{ color: 'var(--text-1)', fontSize: '26px', fontWeight: '700', margin: 0, lineHeight: '1.25', textAlign: 'left', flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '14px', flexWrap: 'wrap' }}>
+          <h1 style={{ color: 'var(--text-1)', fontSize: '26px', fontWeight: '700', margin: 0, lineHeight: '1.25', textAlign: 'left', flex: '1 1 220px' }}>
             {displayTitle}
           </h1>
           {!virtualSubpage && (
@@ -302,6 +328,16 @@ function WikiPageView({ ctx }) {
               👁️ Revelar
             </button>
           )}
+          {isDM && !virtualSubpage && (
+            <button type="button" title="Enseñar esta página a los jugadores ahora"
+              onClick={() => window.dispatchEvent(new CustomEvent('arcanum:show', { detail: { kind: 'page', slug: page.slug, title: page.title } }))}
+              style={{
+                flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--bg-hover)', cursor: 'pointer',
+                border: '1px solid var(--border-input)', color: 'var(--text-2)', fontSize: '12.5px', fontWeight: 600,
+              }}>
+              📣 Enseñar
+            </button>
+          )}
           {isDM && (
             <Link href={editHref} title="Editar página" style={{
               flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--bg-hover)',
@@ -313,7 +349,7 @@ function WikiPageView({ ctx }) {
           )}
         </div>
 
-        {!virtualSubpage && (page.spoilers || page.visibility !== 'all' || page.is_index) && (
+        {!virtualSubpage && (page.spoilers || page.visibility !== 'all' || page.is_index || (isDM && page.kind === 'enemy')) && (
           <div style={{ display: 'flex', gap: '8px', marginBottom: '24px', flexWrap: 'wrap' }}>
             {page.spoilers && <span style={badge('rgba(245,158,11,0.1)', '#f59e0b', 'rgba(245,158,11,0.25)')}>Contiene spoilers</span>}
             {page.visibility === 'dm' && <span style={badge('rgba(168,85,247,0.12)', '#d8b4fe', 'rgba(168,85,247,0.3)')}>Solo DM</span>}
@@ -322,6 +358,7 @@ function WikiPageView({ ctx }) {
                 {isDM && page.allowed_users?.length ? `Privado · ${page.allowed_users.join(', ')}` : 'Contenido privado'}
               </span>
             )}
+            {isDM && page.kind === 'enemy' && <span style={badge('rgba(239,68,68,0.1)', '#fca5a5', 'rgba(239,68,68,0.3)')}>👹 Enemigo</span>}
             {page.is_index && <span style={badge('rgba(59,130,246,0.1)', 'var(--accent-2)', 'rgba(59,130,246,0.25)')}>Página índice</span>}
           </div>
         )}
@@ -340,6 +377,10 @@ function WikiPageView({ ctx }) {
             ctx.reload({ pages: true });
           }}
         />
+
+        {isDM && !virtualSubpage && page.kind === 'enemy' && page.enemy && (
+          <EnemyCard campaignId={campaign.id} page={page} />
+        )}
 
         <div style={{ height: '1px', background: 'linear-gradient(90deg, var(--border-card) 0%, transparent 100%)', marginBottom: '28px' }} />
 

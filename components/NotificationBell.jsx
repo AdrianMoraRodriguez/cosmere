@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/client';
 
-const ICONS = { message: '✉️', reveal: '👁️' };
+const ICONS = { message: '✉️', reveal: '👁️', show: '📣', combat: '⚔️' };
 
 function timeAgo(iso) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);

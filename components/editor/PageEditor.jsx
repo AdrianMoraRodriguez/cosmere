@@ -132,11 +132,16 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState(folder ? `${folder}/` : '');
   const [slugTouched, setSlugTouched] = useState(false);
-  const [visibility, setVisibility] = useState('all');
+  const [visibility, setVisibility] = useState(router.query.tipo === 'enemigo' ? 'dm' : 'all');
   const [allowedUsers, setAllowedUsers] = useState([]);
   const [spoilers, setSpoilers] = useState(false);
   const [isIndex, setIsIndex] = useState(false);
   const [isSubindex, setIsSubindex] = useState(false);
+  // Tipo de página: normal o enemigo (con PV para el control de combate).
+  const [kind, setKind] = useState(router.query.tipo === 'enemigo' ? 'enemy' : 'page');
+  const [hpMin, setHpMin] = useState('');
+  const [hpMax, setHpMax] = useState('');
+  const [combatNotes, setCombatNotes] = useState('');
   const [meta, setMeta] = useState(null); // { updated_at, source, conflictData }
 
   const [dirty, setDirty] = useState(false);
@@ -159,6 +164,10 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       setSpoilers(page.spoilers);
       setIsIndex(page.is_index);
       setIsSubindex(page.is_subindex);
+      setKind(page.kind === 'enemy' ? 'enemy' : 'page');
+      setHpMin(page.enemy ? String(page.enemy.hpMin) : '');
+      setHpMax(page.enemy ? String(page.enemy.hpMax) : '');
+      setCombatNotes(page.enemy?.notes || '');
       setMeta({ updated_at: page.updated_at, source: page.source, conflictData: page.conflictData });
       setInitialContent(page.content);
       contentRef.current = page.content;
@@ -231,6 +240,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
     const cleanSlug = normalizeSlug(slug);
     if (!title.trim()) { setError('La página necesita un título.'); return; }
     if (!cleanSlug) { setError('La ruta no es válida. Usa carpetas separadas por / y no uses [ ] | # ^ \\'); return; }
+    if (kind === 'enemy' && !(Number(hpMin) > 0 || Number(hpMax) > 0)) { setError('Pon los PV del enemigo (mínimo y máximo, o solo uno si siempre son los mismos).'); return; }
 
     const body = {
       title: title.trim(),
@@ -240,6 +250,8 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       spoilers,
       isIndex,
       isSubindex,
+      kind,
+      enemy: kind === 'enemy' ? { hpMin: hpMin || hpMax, hpMax: hpMax || hpMin, notes: combatNotes } : undefined,
     };
     setSaving(true);
     try {
@@ -260,7 +272,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       setError(err.message);
       setSaving(false);
     }
-  }, [saving, slug, title, visibility, allowedUsers, spoilers, isIndex, isSubindex, isNew, apiBase, editSlug, meta, ctx, router, campaign.id]);
+  }, [saving, slug, title, visibility, allowedUsers, spoilers, isIndex, isSubindex, kind, hpMin, hpMax, combatNotes, isNew, apiBase, editSlug, meta, ctx, router, campaign.id]);
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -367,6 +379,18 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
           />
         </div>
         <div>
+          <Label>Tipo</Label>
+          <Segmented
+            value={kind}
+            onChange={value => {
+              touch(setKind)(value);
+              // Un enemigo nuevo empieza oculto: es material del DM.
+              if (value === 'enemy' && isNew) setVisibility('dm');
+            }}
+            options={[['page', '📄 Página'], ['enemy', '👹 Enemigo']]}
+          />
+        </div>
+        <div>
           <Label>¿Quién la ve?</Label>
           <Segmented
             value={visibility}
@@ -379,6 +403,26 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
           <Toggle checked={isIndex} onChange={touch(setIsIndex)}>Página índice</Toggle>
           <Toggle checked={isSubindex} onChange={touch(setIsSubindex)}>Subíndice</Toggle>
         </div>
+        {kind === 'enemy' && (
+          <div style={{ flexBasis: '100%', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end', paddingTop: '10px', borderTop: '1px solid var(--border)' }}>
+            <div style={{ width: '170px' }}>
+              <Label hint="mín – máx">Puntos de vida</Label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Input type="number" min="1" inputMode="numeric" value={hpMin} onChange={e => touch(setHpMin)(e.target.value)} placeholder="20" style={{ fontSize: '13px', padding: '7px 8px' }} />
+                <span style={{ color: 'var(--text-5)' }}>–</span>
+                <Input type="number" min="1" inputMode="numeric" value={hpMax} onChange={e => touch(setHpMax)(e.target.value)} placeholder="30" style={{ fontSize: '13px', padding: '7px 8px' }} />
+              </div>
+            </div>
+            <div style={{ flex: '1 1 280px' }}>
+              <Label hint="defensa, ataques… se ve en el combate">Notas de combate</Label>
+              <Input value={combatNotes} onChange={e => touch(setCombatNotes)(e.target.value)} maxLength={1000}
+                placeholder="Defensa 14 · Garras +5 (2d6) · Vulnerable al fuego" style={{ fontSize: '13px', padding: '7px 10px' }} />
+            </div>
+            <div style={{ flexBasis: '100%', color: 'var(--text-6)', fontSize: '11.5px' }}>
+              Los PV y las notas de combate solo los ve el DM, aunque reveles la página. La primera imagen de la página será su retrato en el combate.
+            </div>
+          </div>
+        )}
         {visibility === 'players' && (
           <div style={{ flexBasis: '100%' }}>
             <Label hint="el DM siempre la ve">Jugadores que pueden verla</Label>
