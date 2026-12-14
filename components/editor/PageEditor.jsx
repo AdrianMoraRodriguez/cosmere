@@ -350,6 +350,11 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
           <Button size="sm" variant="ghost" onClick={() => router.push(wikiHref(campaign.id, editSlug))}>Ver página</Button>
         )}
         {!isNew && <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)} disabled={saving}>Eliminar</Button>}
+        {isNew && (
+          <Button size="sm" variant="ghost" onClick={() => router.push(`/c/${encodeURIComponent(campaign.id)}/importar`)} title="Crear páginas subiendo notas .md de Obsidian">
+            ⬆️ Subir .md
+          </Button>
+        )}
         <Button variant="primary" onClick={save} disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</Button>
       </div>
 

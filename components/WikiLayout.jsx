@@ -39,6 +39,15 @@ function MapIcon() {
   );
 }
 
+function UploadIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" />
+      <path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" />
+    </svg>
+  );
+}
+
 function EyeIcon() {
   return (
     <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -722,6 +731,7 @@ const ICON_MAP = {
   swords:    SwordsIcon,
   calendar:  CalendarIcon,
   eye:       EyeIcon,
+  upload:    UploadIcon,
   map:       MapIcon,
   megaphone: MegaphoneIcon,
   users:     UsersIcon,
@@ -1095,6 +1105,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
               <SectionLabel>Dirección</SectionLabel>
               <NavItem href={`${base}/tablas`} iconKey="dice" label="Herramientas del DM" active={path === `${base}/tablas`} />
               {combatItem}
+              <NavItem href={`${base}/importar`} iconKey="upload" label="Subir notas" active={path === `${base}/importar`} />
               <NavButton iconKey="megaphone" label="Enseñar ahora" onClick={() => { setDrawerOpen(false); window.dispatchEvent(new CustomEvent('arcanum:show', { detail: {} })); }} />
             </>
           )}
