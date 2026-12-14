@@ -192,6 +192,44 @@ function FavoriteButton({ ctx, slug }) {
 }
 
 // Datos de combate de un enemigo (solo el DM).
+// «📍 En el mapa»: lugares del mapa del mundo que enlazan a esta página.
+function MapPinsButton({ campaignId, slug }) {
+  const [pins, setPins] = useState([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setPins([]); setOpen(false);
+    api(`/api/campaigns/${encodeURIComponent(campaignId)}/world?page=${encodeURIComponent(slug)}`, { redirectOn401: false })
+      .then(d => { if (alive) setPins(d.pins || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [campaignId, slug]);
+  if (!pins.length) return null;
+  const href = p => `/c/${encodeURIComponent(campaignId)}/mundo?mapa=${p.mapId}&lugar=${p.id}`;
+  const style = {
+    flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--bg-hover)', cursor: 'pointer',
+    border: '1px solid var(--border-input)', color: 'var(--text-2)', fontSize: '12.5px', fontWeight: 600, textDecoration: 'none',
+    fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px',
+  };
+  if (pins.length === 1) return <Link href={href(pins[0])} title={`Ver en «${pins[0].mapName}»`} style={style}>📍 En el mapa</Link>;
+  return (
+    <span style={{ position: 'relative', flexShrink: 0 }}>
+      <button type="button" style={style} onClick={() => setOpen(o => !o)}>📍 En el mapa ({pins.length})</button>
+      {open && (
+        <span style={{
+          position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: '220px', display: 'flex', flexDirection: 'column',
+          background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '10px', padding: '6px', boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+        }}>
+          {pins.map(p => (
+            <Link key={p.id} href={href(p)} style={{ padding: '8px 10px', borderRadius: '6px', color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none' }}>
+              {p.label} <span style={{ color: 'var(--text-6)' }}>· {p.mapName}</span>
+            </Link>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function EnemyCard({ campaignId, page }) {
   const e = page.enemy;
   return (
@@ -320,6 +358,7 @@ function WikiPageView({ ctx }) {
           {!virtualSubpage && (
             <FavoriteButton ctx={ctx} slug={page.slug} />
           )}
+          {!virtualSubpage && <MapPinsButton campaignId={campaign.id} slug={page.slug} />}
           {isDM && !virtualSubpage && page.visibility !== 'all' && (
             <button type="button" onClick={() => setRevealing(true)} title="Revelar a los jugadores" style={{
               flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--accent)', cursor: 'pointer',

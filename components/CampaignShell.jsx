@@ -53,7 +53,9 @@ function FloatingTools({ ctx }) {
   // En el combate, en el móvil, los botones flotantes taparían los de las tarjetas.
   const onCombat = router.pathname === '/c/[campaign]/combate';
   // El DM tiene ahí el panel de enemigos: los botones flotantes taparían sus tarjetas.
-  const hideClass = onCombat ? (ctx.isDM ? 'ft-hide-all' : 'ft-hide-mobile') : undefined;
+  // En el mapa del mundo, en el móvil, taparían la ficha del lugar.
+  const onWorld = router.pathname === '/c/[campaign]/mundo';
+  const hideClass = onCombat ? (ctx.isDM ? 'ft-hide-all' : 'ft-hide-mobile') : onWorld ? 'ft-hide-mobile' : undefined;
 
   return (
     <>

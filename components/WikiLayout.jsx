@@ -39,6 +39,15 @@ function MapIcon() {
   );
 }
 
+function CalendarIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2" />
+    </svg>
+  );
+}
+
 function SwordsIcon() {
   return (
     <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -702,6 +711,7 @@ const ICON_MAP = {
   graph:     GraphIcon,
   dice:      DiceIcon,
   swords:    SwordsIcon,
+  calendar:  CalendarIcon,
   map:       MapIcon,
   megaphone: MegaphoneIcon,
   users:     UsersIcon,
@@ -943,6 +953,11 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
         .wl-aside { transition: transform 0.22s ease, margin-left 0.22s ease; }
         .wl-backdrop { display: none; }
         .wl-search-btn { display: none; }
+        /* Hasta ~1150 px la barra no tiene sitio para el buscador: botón 🔍. */
+        @media (max-width: 1150px) {
+          .wl-search { display: none !important; }
+          .wl-search-btn { display: flex !important; }
+        }
         @media (min-width: 861px) {
           .wl-aside.collapsed { margin-left: -230px; }
         }
@@ -953,8 +968,6 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
           .wl-backdrop.open { display: block; position: fixed; inset: 0; z-index: 410; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); }
           .wl-topbar { padding: 8px 10px !important; gap: 6px !important; }
           .wl-topbar input { padding-right: 10px !important; }
-          .wl-search { display: none !important; }
-          .wl-search-btn { display: flex !important; }
           .wl-main { padding-bottom: 110px; }
           .wl-main > div { padding-left: 16px !important; padding-right: 16px !important; }
         }
@@ -1006,6 +1019,8 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
               <NavItem href={`${base}/nueva`} iconKey="page" label="Nueva página" active={path === `${base}/nueva`} />
             </div>
           )}
+          <NavItem href={`${base}/sesiones`} iconKey="calendar" label="Sesiones" active={path.startsWith(`${base}/sesiones`)} />
+          <NavItem href={`${base}/mundo`} iconKey="map" label="Mapa del mundo" active={path === `${base}/mundo`} />
           <NavItem href={`${base}/cronologia`} iconKey="timeline" label="Cronología" active={path === `${base}/cronologia`} />
           <NavItem href={`${base}/grafo`} iconKey="graph" label="Grafo" active={path === `${base}/grafo`} />
           <NavItem href={`${base}/tablas`} iconKey="dice" label={isDM ? 'Herramientas del DM' : 'Tablas aleatorias'} active={path === `${base}/tablas`} />

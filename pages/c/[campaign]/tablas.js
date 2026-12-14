@@ -186,12 +186,18 @@ function NpcTab({ ctx, tables, onCreateTable }) {
   // En el móvil, las fuentes empiezan plegadas (el PNJ es lo importante).
   const [sourcesOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia('(max-width: 860px)').matches);
 
-  const rollField = id => {
+  // ctx: el PNJ tal como va (el nombre decide el género de los demás rasgos).
+  const rollField = (id, ctx) => {
     const src = sources[id];
     const table = src && tables.find(t => t.id === src);
-    return table ? rollTable(table, tables) : BUILTIN_NPC[id]();
+    return table ? rollTable(table, tables) : BUILTIN_NPC[id](ctx);
   };
-  const generate = () => setNpc(n => Object.fromEntries(NPC_FIELDS.map(f => [f.id, locked[f.id] && n[f.id] ? n[f.id] : rollField(f.id)])));
+  // El nombre primero, y los demás rasgos concuerdan con él.
+  const generate = () => setNpc(n => {
+    const out = {};
+    for (const f of NPC_FIELDS) out[f.id] = locked[f.id] && n[f.id] ? n[f.id] : rollField(f.id, out);
+    return out;
+  });
   useEffect(() => { generate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setSource = (id, value) => {
@@ -220,7 +226,7 @@ function NpcTab({ ctx, tables, onCreateTable }) {
             <div key={f.id} className="npc-row" style={{ display: 'flex', alignItems: 'center', gap: '6px 10px', padding: '8px 10px', borderRadius: '9px', background: locked[f.id] ? 'var(--bg-active)' : 'var(--bg-input)', border: `1px solid ${locked[f.id] ? 'var(--accent)' : 'var(--border-card)'}` }}>
               <span className="npc-label" style={{ width: '120px', flexShrink: 0, color: 'var(--text-5)', fontSize: '12.5px', fontWeight: 600 }}>{f.label}</span>
               <AutoText value={npc[f.id] || ''} onChange={v => setNpc(n => ({ ...n, [f.id]: v }))} />
-              <button type="button" title="Volver a tirar solo esto" onClick={() => setNpc(n => ({ ...n, [f.id]: rollField(f.id) }))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', width: 36, height: 36, flexShrink: 0, borderRadius: '8px' }}>🎲</button>
+              <button type="button" title="Volver a tirar solo esto" onClick={() => setNpc(n => ({ ...n, [f.id]: rollField(f.id, n) }))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', width: 36, height: 36, flexShrink: 0, borderRadius: '8px' }}>🎲</button>
               <button type="button" title={locked[f.id] ? 'Desbloquear' : 'Fijar (no cambia al generar otro)'} onClick={() => setLocked(l => ({ ...l, [f.id]: !l[f.id] }))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', width: 36, height: 36, flexShrink: 0, borderRadius: '8px', opacity: locked[f.id] ? 1 : 0.45 }}>{locked[f.id] ? '🔒' : '🔓'}</button>
             </div>
           ))}

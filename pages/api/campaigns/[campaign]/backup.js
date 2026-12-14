@@ -2,6 +2,7 @@
 // la lista de imágenes. El navegador descarga las imágenes y monta el zip
 // (así no se choca con el límite de tamaño de respuesta de Vercel).
 
+import { worldImageUrl } from '../../../../lib/world';
 import { apiHandler, requireMember, db, check } from '../../../../lib/api';
 import { listPrefix, nameFromKey } from '../../../../lib/storage';
 import { imageUrl } from '../../../../lib/wiki';
@@ -15,7 +16,7 @@ export default apiHandler({
   GET: async (req, res) => {
     const member = await requireMember(req, req.query.campaign, { dm: true });
     const id = member.campaignId;
-    const [campaign, pages, sheets, events, tables, members, files, encounters] = await Promise.all([
+    const [campaign, pages, sheets, events, tables, members, files, encounters, sessions, worlds, pins] = await Promise.all([
       db().from('campaigns').select('id, name, icon_url, themes, sheet_preset, sheet_template, created_at').eq('id', id).single(),
       db().from('pages').select('slug, title, content, visibility, allowed_users, spoilers, is_index, is_subindex, kind, enemy, updated_at').eq('campaign_id', id).order('slug'),
       db().from('character_sheets').select('id, username, character_name, data, image_url, created_at, updated_at').eq('campaign', id),
@@ -24,6 +25,9 @@ export default apiHandler({
       loadMembers(id),
       listPrefix(id, { recursive: false }),
       db().from('encounters').select('name, combatants, updated_at').eq('campaign_id', id).order('updated_at', { ascending: false }),
+      db().from('game_sessions').select('id, number, title, status, scheduled_at, duration_min, location, summary, dm_notes, page_slugs').eq('campaign_id', id).order('created_at', { ascending: true }),
+      db().from('world_maps').select('id, name, description, image_path, visibility, allowed_users, party, route').eq('campaign_id', id).order('sort_order', { ascending: true }),
+      db().from('world_pins').select('map_id, x, y, label, icon, color, page_slug, note, hidden').eq('campaign_id', id),
     ]);
     const c = check(campaign);
 
@@ -42,6 +46,9 @@ export default apiHandler({
     }
     for (const m of members) {
       if (m.persona?.imageUrl) images.push({ zipPath: `Imágenes/Personajes del DM/${m.persona.name}`, url: m.persona.imageUrl, guessExt: true });
+    }
+    for (const w of worlds.error ? [] : worlds.data) {
+      if (w.image_path && !/^https?:/i.test(w.image_path)) images.push({ zipPath: `Imágenes/Mapas del mundo/${w.name}`, url: worldImageUrl({ ...w, campaign_id: id }), guessExt: true });
     }
     const themes = publicThemes(c.themes, id);
     for (const t of themes) {
@@ -64,6 +71,12 @@ export default apiHandler({
       events: eventList.map(({ imageUrl: _, ...e }) => e),
       tables: check(tables),
       encounters: encounters.error ? [] : encounters.data,
+      sessions: sessions.error ? [] : sessions.data,
+      worldMaps: worlds.error ? [] : worlds.data.map(({ image_path, ...w }) => ({
+        ...w,
+        image: image_path && /^https?:/i.test(image_path) ? image_path : null,
+        pins: (pins.error ? [] : pins.data).filter(p => p.map_id === w.id).map(({ map_id: _, ...p }) => p),
+      })),
       images,
     });
   },

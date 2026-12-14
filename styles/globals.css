@@ -155,3 +155,8 @@ h1 { font-family: var(--font-display); }
     top: calc(58px + env(safe-area-inset-top)) !important; max-height: calc(100dvh - 80px) !important;
   }
 }
+
+/* Ventanas: el alto visible real en el móvil (si el navegador lo entiende). */
+@supports (height: 100dvh) {
+  .arcanum-modal { max-height: calc(100dvh - 24px) !important; }
+}

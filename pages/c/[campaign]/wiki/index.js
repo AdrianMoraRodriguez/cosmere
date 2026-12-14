@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import CampaignShell from '../../../../components/CampaignShell';
+import SessionsBanner from '../../../../components/sessions/SessionsBanner';
 import { getPageMeta, isMainIndexPage } from '../../../../components/WikiLayout';
 import { wikiHref } from '../../../../lib/wiki';
 
@@ -729,6 +730,7 @@ function WikiHome({ ctx, searchTerm }) {
 
   return (
     <div style={{ padding: '32px 36px', maxWidth: '1100px' }}>
+      {!searchTerm && <SessionsBanner ctx={ctx} />}
       <div style={{ marginBottom: '28px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px' }}>
         <div>
           <h1 style={{

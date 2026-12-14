@@ -153,12 +153,22 @@ export function Modal({ open, onClose, title, width = 440, children }) {
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', zIndex: 400 }} />
       <div role="dialog" aria-modal="true" style={{
         position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-        width: `min(${width}px, calc(100vw - 32px))`, maxHeight: 'calc(100vh - 48px)', overflowY: 'auto',
+        width: `min(${width}px, calc(100vw - 24px))`,
+        // dvh: el alto que de verdad se ve en el móvil (sin la barra del navegador).
+        maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', overscrollBehavior: 'contain',
         background: 'var(--bg-panel)', backdropFilter: 'blur(20px)', border: '1px solid var(--border)',
-        borderRadius: '14px', padding: '24px', zIndex: 401, boxShadow: '0 24px 64px rgba(0,0,0,0.5)',
+        borderRadius: '14px', padding: 'clamp(16px, 4vw, 24px)', zIndex: 401, boxShadow: '0 24px 64px rgba(0,0,0,0.5)',
         fontFamily: font,
-      }}>
-        {title && <h2 style={{ color: 'var(--text-1)', fontSize: '18px', fontWeight: 700, margin: '0 0 18px' }}>{title}</h2>}
+      }} className="arcanum-modal">
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: title ? '16px' : 0 }}>
+          {title && <h2 style={{ flex: 1, minWidth: 0, color: 'var(--text-1)', fontSize: '18px', fontWeight: 700, margin: 0 }}>{title}</h2>}
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Cerrar" style={{
+              marginLeft: 'auto', flexShrink: 0, width: 32, height: 32, marginTop: '-4px', marginRight: '-6px', borderRadius: '8px',
+              background: 'transparent', border: 'none', color: 'var(--text-5)', fontSize: '16px', cursor: 'pointer',
+            }}>✕</button>
+          )}
+        </div>
         {children}
       </div>
     </>
