@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import CampaignShell from '../../../../components/CampaignShell';
 import SessionsBanner from '../../../../components/sessions/SessionsBanner';
-import { getPageMeta, isMainIndexPage } from '../../../../components/WikiLayout';
+import { IndexPageIcon, getPageMeta, isMainIndexPage } from '../../../../components/WikiLayout';
 import { wikiHref } from '../../../../lib/wiki';
 
 // ─── Card for index pages ─────────────────────────────────────────────────────
@@ -567,7 +567,7 @@ c-78 136 -191 331 -251 435 l-108 187 -369 0 -370 0 20 -32z"/>
 
 function IndexCard({ page, campaignId }) {
   const meta = getPageMeta(page);
-  const icon = ICON_SVG[meta.iconKey] || ICON_SVG.page;
+  const icon = <IndexPageIcon page={page} size={22} builtin={key => ICON_SVG[key]} />;
   const href = wikiHref(campaignId, page.slug);
 
   return (

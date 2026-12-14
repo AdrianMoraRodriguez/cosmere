@@ -1,6 +1,7 @@
 import { apiHandler, HttpError, requireMember, db, check } from '../../../../lib/api';
 import { normalizeSlug } from '../../../../lib/wiki';
-import { loadPage, parsePageInput, requireVisiblePage, viewPayload, pageMeta } from '../../../../lib/pages';
+import { loadPage, normalizeAppearance, parsePageInput, requireVisiblePage, viewPayload, pageMeta } from '../../../../lib/pages';
+import { removeImage } from '../../../../lib/media';
 
 export const config = { api: { bodyParser: { sizeLimit: '2mb' } } };
 
@@ -93,7 +94,10 @@ export default apiHandler({
     const member = await requireMember(req, req.query.campaign, { dm: true });
     const slug = normalizeSlug(req.query.slug);
     if (!slug) throw new HttpError(400, 'Falta la página');
-    check(await db().from('pages').delete().eq('campaign_id', member.campaignId).eq('slug', slug));
+    const gone = check(await db().from('pages').delete().eq('campaign_id', member.campaignId).eq('slug', slug).select('appearance'));
+    // Si tenía un icono subido, también se borra.
+    const icon = normalizeAppearance(gone?.[0]?.appearance)?.icon;
+    if (icon?.type === 'image') await removeImage(icon.path);
     res.status(200).json({ ok: true });
   },
 });

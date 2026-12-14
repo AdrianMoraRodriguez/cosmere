@@ -7,6 +7,8 @@ import { getHubConfig, getVirtualSubpage } from '../../../../lib/characterHubs';
 import { encodeWikiSlug, wikiHref } from '../../../../lib/wiki';
 import { api } from '../../../../lib/client';
 import RevealModal from '../../../../components/RevealModal';
+import IndexAppearanceModal from '../../../../components/IndexAppearanceModal';
+import { IndexPageIcon } from '../../../../components/WikiLayout';
 import { hpRangeLabel } from '../../../../lib/enemies';
 
 // ─── Hub card (shown on hub pages instead of content) ─────────────────────────
@@ -262,6 +264,7 @@ function WikiPageView({ ctx }) {
 
   const [state, setState] = useState({ status: 'loading' });
   const [revealing, setRevealing] = useState(false);
+  const [styling, setStyling] = useState(false);
   const [revealNote, setRevealNote] = useState(null);
 
   useEffect(() => {
@@ -359,6 +362,16 @@ function WikiPageView({ ctx }) {
             <FavoriteButton ctx={ctx} slug={page.slug} />
           )}
           {!virtualSubpage && <MapPinsButton campaignId={campaign.id} slug={page.slug} />}
+          {isDM && !virtualSubpage && page.is_index && (
+            <button type="button" onClick={() => setStyling(true)} title="Cambiar el icono de esta página índice" style={{
+              flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--bg-hover)', cursor: 'pointer',
+              border: '1px solid var(--border-input)', color: 'var(--text-2)', fontSize: '12.5px', fontWeight: 600, fontFamily: 'inherit',
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+            }}>
+              <span style={{ color: 'var(--accent-2)', display: 'flex' }}><IndexPageIcon page={ctx.pages.find(p => p.slug === page.slug) || page} /></span>
+              Icono
+            </button>
+          )}
           {isDM && !virtualSubpage && page.visibility !== 'all' && (
             <button type="button" onClick={() => setRevealing(true)} title="Revelar a los jugadores" style={{
               flexShrink: 0, padding: '6px 12px', borderRadius: '8px', background: 'var(--accent)', cursor: 'pointer',
@@ -416,6 +429,14 @@ function WikiPageView({ ctx }) {
             ctx.reload({ pages: true });
           }}
         />
+
+        {isDM && page.is_index && (
+          <IndexAppearanceModal
+            open={styling} onClose={() => setStyling(false)} ctx={ctx}
+            page={ctx.pages.find(p => p.slug === page.slug) || page}
+            onSaved={() => ctx.reload({ pages: true })}
+          />
+        )}
 
         {isDM && !virtualSubpage && page.kind === 'enemy' && page.enemy && (
           <EnemyCard campaignId={campaign.id} page={page} />

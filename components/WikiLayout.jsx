@@ -736,15 +736,54 @@ const MAIN_KEYWORDS = ['asociaciones', 'personajes', 'historia', 'potencias', 'c
 
 export function getPageMeta(page) {
   const text = (page.title + ' ' + page.slug).toLowerCase();
-  for (const [key, meta] of Object.entries(PAGE_META)) {
-    if (text.includes(key)) return meta;
+  let meta = { iconKey: 'page', subtitle: '' };
+  for (const [key, m] of Object.entries(PAGE_META)) {
+    if (text.includes(key)) { meta = m; break; }
   }
-  return { iconKey: 'page', subtitle: '' };
+  // Lo que haya elegido el DM manda sobre lo automático.
+  const look = page.appearance;
+  if (!look) return meta;
+  return {
+    iconKey: look.icon?.type === 'builtin' ? look.icon.value : meta.iconKey,
+    subtitle: look.subtitle ?? meta.subtitle,
+    icon: look.icon || null,
+  };
 }
 
 export function isMainIndexPage(page) {
+  if (page.appearance?.section) return page.appearance.section === 'main';
   const text = (page.title + ' ' + page.slug).toLowerCase();
   return MAIN_KEYWORDS.some(kw => text.includes(kw));
+}
+
+// Iconos dibujados que se pueden elegir (nombre → etiqueta).
+export const BUILTIN_ICONS = [
+  ['asociaciones', 'Asociaciones'], ['pj', 'Personajes'], ['history', 'Historia'], ['potencias', 'Potencias'],
+  ['radiant', 'Radiantes'], ['heroic', 'Heroicos'], ['shield', 'Escudo'], ['info', 'Información'],
+  ['alert', 'Peligro'], ['gear', 'Engranaje'], ['star', 'Estrella'], ['book', 'Libro'], ['users', 'Grupo'],
+  ['person', 'Persona'], ['lightning', 'Rayo'], ['swords', 'Espadas'], ['dice', 'Dado'], ['map', 'Mapa'],
+  ['calendar', 'Calendario'], ['timeline', 'Cronología'], ['graph', 'Red'], ['megaphone', 'Megáfono'],
+  ['home', 'Casa'], ['page', 'Página'],
+];
+
+// Icono de una página índice a cualquier tamaño: el elegido por el DM (dibujo,
+// emoji o imagen) o el automático. `builtin` permite usar otra versión del
+// dibujo (la portada tiene las suyas, más grandes).
+export function IndexPageIcon({ page, size = 16, builtin }) {
+  const meta = getPageMeta(page);
+  const icon = meta.icon;
+  const box = { width: size, height: size, display: 'inline-grid', placeItems: 'center', flexShrink: 0, lineHeight: 1 };
+  if (icon?.type === 'emoji') return <span style={{ ...box, fontSize: Math.round(size * 0.92) }} aria-hidden="true">{icon.value}</span>;
+  if (icon?.type === 'image') {
+    if (!icon.tint) return <img src={icon.url} alt="" style={{ ...box, objectFit: 'contain' }} />;
+    const mask = `url("${icon.url}") center / contain no-repeat`;
+    return <span aria-hidden="true" style={{ ...box, background: 'currentColor', WebkitMask: mask, mask }} />;
+  }
+  const custom = builtin?.(meta.iconKey);
+  if (custom) return custom;
+  const Icon = ICON_MAP[meta.iconKey] || PageIcon;
+  if (size === 16) return <Icon />;
+  return <span className="arcanum-icon-fit" style={box}><Icon /></span>;
 }
 
 
@@ -765,7 +804,7 @@ function SectionLabel({ children }) {
   );
 }
 
-function NavItem({ href, iconKey, label, active, badge }) {
+function NavItem({ href, iconKey, label, active, badge, icon }) {
   const Icon = ICON_MAP[iconKey] || PageIcon;
   return (
     <Link href={href} style={{
@@ -783,8 +822,8 @@ function NavItem({ href, iconKey, label, active, badge }) {
       fontSize: '13px',
       fontWeight: active ? '500' : '400',
     }}>
-      <span style={{ color: active ? 'var(--accent-2)' : 'var(--text-5)', flexShrink: 0 }}>
-        <Icon />
+      <span style={{ color: active ? 'var(--accent-2)' : 'var(--text-5)', flexShrink: 0, display: 'flex' }}>
+        {icon || <Icon />}
       </span>
       <span style={{ flex: 1, lineHeight: 1.3 }}>{label}</span>
       {badge}
@@ -1055,7 +1094,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
                 <NavItem
                   key={page.slug}
                   href={wikiHref(campaign.id, page.slug)}
-                  iconKey={getPageMeta(page).iconKey}
+                  icon={<IndexPageIcon page={page} />}
                   label={page.title}
                   active={checkActive(page.slug)}
                 />
@@ -1070,7 +1109,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
                 <NavItem
                   key={page.slug}
                   href={wikiHref(campaign.id, page.slug)}
-                  iconKey={getPageMeta(page).iconKey}
+                  icon={<IndexPageIcon page={page} />}
                   label={page.title}
                   active={checkActive(page.slug)}
                 />
