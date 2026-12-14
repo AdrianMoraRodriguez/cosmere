@@ -4,19 +4,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force';
 
-const PALETTE = ['#e0b45a', '#7c9cff', '#5ad1a4', '#ff7a9a', '#b48cff', '#f2994a', '#4fc3f7', '#c0d860', '#ff8a65', '#9fa8da'];
 
 function cssVar(name, fallback) {
   if (typeof window === 'undefined') return fallback;
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-export default function WikiGraph({ nodes, edges, onOpen, search = '', showLabels = true, height = 640 }) {
+const OTHER = '#6b7280';
+
+// groups: [{ id, title, color, icon }] — las secciones (páginas índice), en orden.
+export default function WikiGraph({ nodes, edges, groups = [], onOpen, search = '', showLabels = true, height = 640 }) {
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const state = useRef({ transform: { x: 0, y: 0, k: 1 }, hover: null, drag: null, pan: null, sim: null, nodes: [], links: [], adj: new Map() });
   const [hoverTitle, setHoverTitle] = useState(null);
-  const [legend, setLegend] = useState([]);
+  const [muted, setMuted] = useState(() => new Set());
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
   const searchRef = useRef(search);
   const labelsRef = useRef(showLabels);
   searchRef.current = search.trim().toLowerCase();
@@ -31,11 +35,8 @@ export default function WikiGraph({ nodes, edges, onOpen, search = '', showLabel
     let width = wrap.clientWidth;
     let frame = 0;
 
-    const folders = [...new Set(nodes.map(n => n.folder || '(raíz)'))];
-    const color = Object.fromEntries(folders.map((f, i) => [f, PALETTE[i % PALETTE.length]]));
-    setLegend(folders.map(f => [f, color[f]]));
-
-    st.nodes = nodes.map(n => ({ ...n, color: color[n.folder || '(raíz)'] }));
+    const color = Object.fromEntries(groups.map(g => [g.id, g.color]));
+    st.nodes = nodes.map(n => ({ ...n, groupKey: n.group && color[n.group] ? n.group : '', color: (n.group && color[n.group]) || OTHER }));
     const byId = new Map(st.nodes.map(n => [n.id, n]));
     st.links = edges.filter(e => byId.has(e.source) && byId.has(e.target)).map(e => ({ source: e.source, target: e.target }));
     st.adj = new Map(st.nodes.map(n => [n.id, new Set()]));
@@ -64,19 +65,22 @@ export default function WikiGraph({ nodes, edges, onOpen, search = '', showLabel
       const q = searchRef.current;
       const hover = st.hover;
       const near = hover ? st.adj.get(hover.id) : null;
-      const isLit = n => (!hover || n === hover || near.has(n.id)) && (!q || n.title.toLowerCase().includes(q));
+      const off = mutedRef.current;
+      const isOff = n => off.has(n.groupKey);
+      const isLit = n => !isOff(n) && (!hover || n === hover || near.has(n.id)) && (!q || n.title.toLowerCase().includes(q));
 
       ctx.lineWidth = 1 / k;
       for (const l of st.links) {
         const lit = hover && (l.source === hover || l.target === hover);
-        ctx.strokeStyle = lit ? accent : 'rgba(255,255,255,0.12)';
-        ctx.globalAlpha = hover && !lit ? 0.25 : 1;
+        const gone = isOff(l.source) || isOff(l.target);
+        ctx.strokeStyle = lit && !gone ? accent : 'rgba(255,255,255,0.12)';
+        ctx.globalAlpha = gone ? 0.04 : hover && !lit ? 0.25 : 1;
         ctx.beginPath(); ctx.moveTo(l.source.x, l.source.y); ctx.lineTo(l.target.x, l.target.y); ctx.stroke();
       }
       ctx.globalAlpha = 1;
       for (const n of st.nodes) {
         const lit = isLit(n);
-        ctx.globalAlpha = lit ? 1 : 0.18;
+        ctx.globalAlpha = isOff(n) ? 0.06 : lit ? 1 : 0.18;
         ctx.beginPath(); ctx.arc(n.x, n.y, radius(n), 0, Math.PI * 2);
         ctx.fillStyle = n.color; ctx.fill();
         if (n.hidden) { ctx.strokeStyle = '#d8b4fe'; ctx.lineWidth = 2 / k; ctx.setLineDash([3 / k, 2 / k]); ctx.stroke(); ctx.setLineDash([]); }
@@ -87,6 +91,7 @@ export default function WikiGraph({ nodes, edges, onOpen, search = '', showLabel
       ctx.textAlign = 'center';
       for (const n of st.nodes) {
         const lit = isLit(n);
+        if (isOff(n)) continue;
         const show = n === hover || (near && near.has(n.id)) || (q && lit) || (labelsRef.current && (k > 1.6 || n.degree >= 18 || (k > 1.1 && n.degree >= 6)));
         if (!show) continue;
         ctx.globalAlpha = lit ? 0.95 : 0.15;
@@ -127,6 +132,7 @@ export default function WikiGraph({ nodes, edges, onOpen, search = '', showLabel
       const [wx, wy] = toWorld(px, py);
       let best = null; let bestD = Infinity;
       for (const n of st.nodes) {
+        if (mutedRef.current.has(n.groupKey)) continue;
         const d = Math.hypot(n.x - wx, n.y - wy);
         if (d < radius(n) + 6 / st.transform.k && d < bestD) { best = n; bestD = d; }
       }
@@ -197,10 +203,23 @@ export default function WikiGraph({ nodes, edges, onOpen, search = '', showLabel
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
     };
-  }, [nodes, edges, height]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nodes, edges, height, groups]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Redibujar al cambiar la búsqueda o las etiquetas.
-  useEffect(() => { state.current.redraw?.(); }, [search, showLabels]);
+  // Redibujar al cambiar la búsqueda, las etiquetas o las secciones ocultas.
+  useEffect(() => { state.current.redraw?.(); }, [search, showLabels, muted]);
+
+  // Leyenda: cuántas páginas hay en cada sección (y «Otras»).
+  const counts = new Map();
+  for (const n of nodes) {
+    const key = n.group && groups.some(g => g.id === n.group) ? n.group : '';
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const legend = [
+    ...groups.filter(g => counts.get(g.id)).map(g => ({ ...g, count: counts.get(g.id) })),
+    ...(counts.get('') ? [{ id: '', title: 'Otras', color: OTHER, count: counts.get('') }] : []),
+  ];
+  const toggle = id => setMuted(m => { const next = new Set(m); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const only = id => setMuted(new Set(legend.map(g => g.id).filter(x => x !== id)));
 
   const zoom = f => {
     const t = state.current.transform;
@@ -224,12 +243,36 @@ export default function WikiGraph({ nodes, edges, onOpen, search = '', showLabel
           {hoverTitle}
         </div>
       )}
-      <div style={{ position: 'absolute', left: '10px', bottom: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px 12px', maxWidth: 'calc(100% - 20px)', pointerEvents: 'none' }}>
-        {legend.map(([f, c]) => (
-          <span key={f} style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-4)', fontSize: '11.5px' }}>
-            <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: c }} />{f}
-          </span>
-        ))}
+      <div className="graph-legend" style={{
+        position: 'absolute', left: '10px', bottom: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px', maxWidth: 'calc(100% - 20px)',
+        maxHeight: '40%', overflowY: 'auto',
+      }}>
+        {legend.map(g => {
+          const off = muted.has(g.id);
+          return (
+            <button key={g.id || 'otras'} type="button"
+              onClick={e => (e.altKey || e.shiftKey ? only(g.id) : toggle(g.id))}
+              onDoubleClick={() => only(g.id)}
+              title={off ? 'Mostrar' : 'Ocultar (doble clic: ver solo esta)'}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 9px 4px 6px', borderRadius: '99px', cursor: 'pointer',
+                background: 'var(--bg-panel)', border: `1px solid ${off ? 'var(--border)' : g.color}`, opacity: off ? 0.45 : 1,
+                color: 'var(--text-3)', fontSize: '11.5px', fontFamily: 'inherit', whiteSpace: 'nowrap',
+              }}>
+              <span style={{ width: 16, height: 16, borderRadius: '50%', background: g.color, display: 'grid', placeItems: 'center', color: '#111', flexShrink: 0 }}>
+                {g.icon ? <span style={{ display: 'flex', transform: 'scale(0.7)' }}>{g.icon}</span> : null}
+              </span>
+              <span style={{ textDecoration: off ? 'line-through' : 'none' }}>{g.title}</span>
+              <span style={{ color: 'var(--text-6)' }}>{g.count}</span>
+            </button>
+          );
+        })}
+        {muted.size > 0 && (
+          <button type="button" onClick={() => setMuted(new Set())} style={{
+            padding: '4px 10px', borderRadius: '99px', cursor: 'pointer', background: 'var(--bg-panel)', border: '1px dashed var(--border-input)',
+            color: 'var(--accent-2)', fontSize: '11.5px', fontFamily: 'inherit',
+          }}>Mostrar todas</button>
+        )}
       </div>
     </div>
   );
