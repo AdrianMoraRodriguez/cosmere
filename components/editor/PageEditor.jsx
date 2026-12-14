@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { canGoBack } from '../../lib/navStack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Toolbar from './Toolbar';
 import { BUILTIN_TEMPLATES, TEMPLATE_FOLDER, fillTemplate, isTemplatePage } from '../../lib/pageTemplates';
@@ -82,6 +83,20 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
   const { campaign, members, pages } = ctx;
   const apiBase = `/api/campaigns/${encodeURIComponent(campaign.id)}`;
   const isNew = mode === 'new';
+  // Al terminar, el editor no se queda en el historial: «Volver» lleva a donde
+  // estabas antes de editar. Si se abrió desde la propia página (?desde=pagina)
+  // se vuelve atrás hasta ella; si no, se sustituye el editor por el destino.
+  const fromPage = !isNew && router.query.desde === 'pagina';
+  const leaveTo = useCallback(href => {
+    // (Si se recargó el editor, ya no hay página detrás a la que volver.)
+    if (!fromPage || !canGoBack()) { router.replace(href); return; }
+    const done = () => {
+      router.events.off('routeChangeComplete', done);
+      if (router.asPath.split('?')[0] !== href) router.replace(href);
+    };
+    router.events.on('routeChangeComplete', done);
+    router.back();
+  }, [fromPage, router]);
 
   const [loaded, setLoaded] = useState(isNew);
   const [loadError, setLoadError] = useState(null);
@@ -267,12 +282,12 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       dirtyRef.current = false;
       setDirty(false);
       await ctx.reload({ info: false });
-      router.push(wikiHref(campaign.id, saved.slug));
+      leaveTo(wikiHref(campaign.id, saved.slug));
     } catch (err) {
       setError(err.message);
       setSaving(false);
     }
-  }, [saving, slug, title, visibility, allowedUsers, spoilers, isIndex, isSubindex, kind, hpMin, hpMax, combatNotes, isNew, apiBase, editSlug, meta, ctx, router, campaign.id]);
+  }, [saving, slug, title, visibility, allowedUsers, spoilers, isIndex, isSubindex, kind, hpMin, hpMax, combatNotes, isNew, apiBase, editSlug, meta, ctx, router, campaign.id, leaveTo]);
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -283,7 +298,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       await api(`${apiBase}/wiki-page?slug=${encodeURIComponent(editSlug)}`, { method: 'DELETE' });
       dirtyRef.current = false;
       await ctx.reload({ info: false });
-      router.push(`/c/${encodeURIComponent(campaign.id)}/wiki`);
+      leaveTo(`/c/${encodeURIComponent(campaign.id)}/wiki`);
     } catch (err) {
       setError(err.message);
       setSaving(false);
@@ -347,7 +362,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
         {dirty && <Badge tone="warn">Sin guardar</Badge>}
         {!isNew && meta?.source === 'obsidian' && <Badge tone="neutral">Obsidian</Badge>}
         {!isNew && (
-          <Button size="sm" variant="ghost" onClick={() => router.push(wikiHref(campaign.id, editSlug))}>Ver página</Button>
+          <Button size="sm" variant="ghost" onClick={() => (fromPage && canGoBack() ? router.back() : router.replace(wikiHref(campaign.id, editSlug)))}>Ver página</Button>
         )}
         {!isNew && <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)} disabled={saving}>Eliminar</Button>}
         {isNew && (

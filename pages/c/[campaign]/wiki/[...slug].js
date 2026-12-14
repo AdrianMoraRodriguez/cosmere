@@ -6,6 +6,7 @@ import WikiContent from '../../../../components/WikiContent';
 import { getHubConfig, getVirtualSubpage } from '../../../../lib/characterHubs';
 import { encodeWikiSlug, wikiHref } from '../../../../lib/wiki';
 import { api } from '../../../../lib/client';
+import { canGoBack } from '../../../../lib/navStack';
 import RevealModal from '../../../../components/RevealModal';
 import IndexAppearanceModal from '../../../../components/IndexAppearanceModal';
 import { IndexPageIcon } from '../../../../components/WikiLayout';
@@ -309,7 +310,8 @@ function WikiPageView({ ctx }) {
 
   const displayTitle = virtualSubpage ? virtualSubpage.subpage.label : page.title;
   const hubHref = slug => wikiHref(campaign.id, slug);
-  const editHref = `/c/${encodeURIComponent(campaign.id)}/editar/${encodeWikiSlug(page.slug)}`;
+  // ?desde=pagina: al guardar, el editor vuelve atrás en vez de abrir la página encima.
+  const editHref = `/c/${encodeURIComponent(campaign.id)}/editar/${encodeWikiSlug(page.slug)}?desde=pagina`;
 
   return (
     <div style={{ padding: '32px 40px', maxWidth: isPhotoGridPage ? '1200px' : '860px' }}>
@@ -317,7 +319,11 @@ function WikiPageView({ ctx }) {
       {/* Breadcrumb */}
       <div style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
         <button
-          onClick={() => router.back()}
+          onClick={() => {
+            // Si se entró directamente (enlace, notificación), no hay «atrás» dentro de la wiki.
+            if (canGoBack()) router.back();
+            else router.push(`/c/${encodeURIComponent(campaign.id)}/wiki`);
+          }}
           style={{ background: 'none', border: 'none', color: 'var(--text-5)', fontSize: '13px', cursor: 'pointer', padding: '0', display: 'flex', alignItems: 'center', gap: '4px' }}
         >
           <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
