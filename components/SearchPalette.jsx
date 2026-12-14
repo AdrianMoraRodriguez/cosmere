@@ -94,10 +94,12 @@ export default function SearchPalette({ open, onClose, ctx, initialQuery = '' })
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
           <span style={{ color: 'var(--text-5)', fontSize: '16px' }}>🔍</span>
           <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)} onKeyDown={onKey}
-            placeholder="Buscar en páginas, fichas, cronología y tablas…"
-            style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text-1)', fontSize: '16px', fontFamily: 'inherit' }} />
+            placeholder="Buscar en toda la campaña…"
+            style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text-1)', fontSize: '16px', fontFamily: 'inherit' }} />
           {loading && <span style={{ color: 'var(--text-6)', fontSize: '12px' }}>buscando…</span>}
-          <kbd style={{ color: 'var(--text-6)', fontSize: '11px', border: '1px solid var(--border-input)', borderRadius: '5px', padding: '1px 6px' }}>Esc</kbd>
+          <button type="button" onClick={onClose} aria-label="Cerrar" style={{ flexShrink: 0, minWidth: 32, minHeight: 32, color: 'var(--text-5)', fontSize: '12px', border: '1px solid var(--border-input)', borderRadius: '8px', padding: '4px 8px', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit' }}>
+            <span className="wl-hide-mobile">Esc</span><span className="wl-show-mobile">✕</span>
+          </button>
         </div>
         <div ref={listRef} style={{ overflowY: 'auto', padding: '6px' }}>
           {!term && <div style={{ padding: '18px 12px', color: 'var(--text-6)', fontSize: '13px' }}>Escribe para buscar. Usa ↑ ↓ y Enter para abrir.</div>}

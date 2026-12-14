@@ -6,6 +6,7 @@ export default function MessageButton({ onClick, unreadCount = 0, isDM = false }
 
   return (
     <button
+      className="fab fab-msg"
       onClick={onClick}
       title={isDM ? 'Mensajería DM' : 'Tus mensajes'}
       style={{

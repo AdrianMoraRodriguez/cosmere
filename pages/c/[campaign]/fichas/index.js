@@ -111,7 +111,7 @@ function SheetList({ ctx }) {
 
       {sorted.length > 0 && (
         <div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '18px', alignItems: 'stretch' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, calc(50% - 6px)), 1fr))', gap: 'clamp(10px, 3vw, 18px)', alignItems: 'stretch' }}>
             {sorted.map(s => {
               const items = sheetSummaryItems(template, s.data);
               const short = items.filter(i => i.short);

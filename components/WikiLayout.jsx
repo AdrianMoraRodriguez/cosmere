@@ -942,6 +942,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
       <style>{`
         .wl-aside { transition: transform 0.22s ease, margin-left 0.22s ease; }
         .wl-backdrop { display: none; }
+        .wl-search-btn { display: none; }
         @media (min-width: 861px) {
           .wl-aside.collapsed { margin-left: -230px; }
         }
@@ -952,6 +953,9 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
           .wl-backdrop.open { display: block; position: fixed; inset: 0; z-index: 410; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); }
           .wl-topbar { padding: 8px 10px !important; gap: 6px !important; }
           .wl-topbar input { padding-right: 10px !important; }
+          .wl-search { display: none !important; }
+          .wl-search-btn { display: flex !important; }
+          .wl-main { padding-bottom: 110px; }
           .wl-main > div { padding-left: 16px !important; padding-right: 16px !important; }
         }
       `}</style>
@@ -996,6 +1000,12 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
         <nav style={{ flex: 1, overflowY: 'auto', padding: '6px 8px 16px' }}>
           <SectionLabel>Inicio</SectionLabel>
           <NavItem href={`${base}/wiki`} iconKey="home" label="Todas las páginas" active={isWikiHome} />
+          <NavItem href={`${base}/fichas`} iconKey="person" label="Fichas de personaje" active={path.startsWith(`${base}/fichas`)} />
+          {isDM && (
+            <div className="wl-show-mobile">
+              <NavItem href={`${base}/nueva`} iconKey="page" label="Nueva página" active={path === `${base}/nueva`} />
+            </div>
+          )}
           <NavItem href={`${base}/cronologia`} iconKey="timeline" label="Cronología" active={path === `${base}/cronologia`} />
           <NavItem href={`${base}/grafo`} iconKey="graph" label="Grafo" active={path === `${base}/grafo`} />
           <NavItem href={`${base}/tablas`} iconKey="dice" label={isDM ? 'Herramientas del DM' : 'Tablas aleatorias'} active={path === `${base}/tablas`} />
@@ -1117,7 +1127,17 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
           </button>
 
           {/* Search with dropdown */}
-          <div ref={searchWrapRef} style={{ flex: 1, minWidth: 0, maxWidth: '420px', position: 'relative' }}>
+          <button type="button" className="wl-search-btn" onClick={() => openPalette('')} aria-label="Buscar" title="Buscar"
+            style={{
+              width: '36px', height: '36px', flexShrink: 0, borderRadius: '8px', cursor: 'pointer',
+              background: 'var(--bg-hover)', border: '1px solid var(--border-input)', color: 'var(--text-2)',
+              alignItems: 'center', justifyContent: 'center',
+            }}>
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </button>
+          <div ref={searchWrapRef} className="wl-search" style={{ flex: 1, minWidth: 0, maxWidth: '420px', position: 'relative' }}>
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"
               style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-6)', pointerEvents: 'none', zIndex: 1 }}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1220,14 +1240,18 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
 
           <span className="wl-hide-mobile"><CampaignSelector current={campaign} /></span>
 
-          <HeaderLink href={`${base}/fichas`} active={path.startsWith(`${base}/fichas`)} title="Fichas de personaje">
-            <span>📋</span><span className="wl-hide-mobile">Fichas</span>
-          </HeaderLink>
+          <span className="wl-hide-mobile">
+            <HeaderLink href={`${base}/fichas`} active={path.startsWith(`${base}/fichas`)} title="Fichas de personaje">
+              <span>📋</span><span>Fichas</span>
+            </HeaderLink>
+          </span>
 
           {isDM && (
-            <HeaderLink href={`${base}/nueva`} active={path === `${base}/nueva`} title="Crear una página nueva">
-              <span>＋</span><span className="wl-hide-mobile">Página</span>
-            </HeaderLink>
+            <span className="wl-hide-mobile">
+              <HeaderLink href={`${base}/nueva`} active={path === `${base}/nueva`} title="Crear una página nueva">
+                <span>＋</span><span>Página</span>
+              </HeaderLink>
+            </span>
           )}
 
           <NotificationBell />

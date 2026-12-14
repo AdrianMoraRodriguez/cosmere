@@ -163,7 +163,7 @@ function Sheet({ ctx }) {
       />
 
       {editMode && (
-        <div style={{ position: 'sticky', bottom: '16px', marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+        <div style={{ position: 'sticky', bottom: '16px', marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '10px 12px', borderRadius: '14px', background: 'linear-gradient(var(--bg-panel), var(--bg-panel)), var(--body-gradient), #08070c', border: '1px solid var(--border)', boxShadow: '0 8px 30px rgba(0,0,0,0.45)', zIndex: 20, flexWrap: 'wrap' }}>
           <Button variant="ghost" onClick={() => setDraft(null)} disabled={saving} style={{ background: 'var(--bg-panel)' }}>Cancelar</Button>
           <Button variant="primary" onClick={save} disabled={saving || !draft.character_name.trim()}>{saving ? 'Guardando…' : '💾 Guardar cambios'}</Button>
         </div>

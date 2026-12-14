@@ -1,6 +1,7 @@
 export default function NotesButton({ onClick }) {
   return (
     <button
+      className="fab fab-notes"
       onClick={onClick}
       title="Mis notas de campaña"
       style={{

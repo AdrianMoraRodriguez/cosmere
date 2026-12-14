@@ -227,11 +227,11 @@ export default function ThemeEditor({ ctx }) {
               <ThemeForm key={t.id} ctx={ctx} initial={t} onDone={() => setEditing(null)} />
             ) : (
               <div key={t.id} style={{
-                display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 10px', borderRadius: '9px',
+                display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '9px',
                 border: '1px solid var(--border-card)', background: 'var(--bg-card)',
               }}>
                 <span style={{ width: '44px', height: '28px', borderRadius: '6px', background: swatch(t), flexShrink: 0, border: '1px solid var(--border)' }} />
-                <span style={{ flex: 1, color: 'var(--text-1)', fontSize: '14px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ flex: 1, minWidth: 0, color: 'var(--text-1)', fontSize: '14px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {t.name}
                   {t.imageUrl && <span style={{ color: 'var(--text-5)', fontWeight: 400, fontSize: '12px' }}>  · con imagen</span>}
                 </span>

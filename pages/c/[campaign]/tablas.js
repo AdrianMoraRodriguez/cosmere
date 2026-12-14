@@ -57,8 +57,8 @@ function TableModal({ open, onClose, ctx, table, onSaved }) {
   return (
     <Modal open={open} onClose={onClose} title={isNew ? 'Nueva tabla' : 'Editar tabla'} width={620}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '10px', alignItems: 'end' }}>
-          <div><Label hint="otras tablas la usan con {Nombre}">Nombre</Label><Input value={name} onChange={e => setName(e.target.value)} maxLength={60} autoFocus placeholder="Ej.: Encuentros en el camino" /></div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' }}>
+          <div style={{ flex: '1 1 220px', minWidth: 0 }}><Label hint="otras tablas la usan con {Nombre}">Nombre</Label><Input value={name} onChange={e => setName(e.target.value)} maxLength={60} autoFocus placeholder="Ej.: Encuentros en el camino" /></div>
           <div style={{ display: 'flex', gap: '4px' }}>
             <button type="button" style={tab(visibility === 'dm')} onClick={() => setVisibility('dm')}>🔒 Solo DM</button>
             <button type="button" style={tab(visibility === 'all')} onClick={() => setVisibility('all')}>👥 Todos</button>

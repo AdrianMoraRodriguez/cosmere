@@ -35,9 +35,9 @@ function ParticipantCard({ member, isMe, href }) {
         }}>
           {character ? character.name : 'Sin personaje'}
         </div>
-        <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+        <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: '6px 8px', minWidth: 0, flexWrap: 'wrap' }}>
           <Avatar name={member.username} url={member.avatarUrl} size={26} />
-          <span style={{ color: 'var(--text-3)', fontSize: '13.5px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+          <span style={{ color: 'var(--text-3)', fontSize: '13.5px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '1 1 60px', minWidth: 0 }}>
             {member.username}
           </span>
           <RoleBadge role={member.role} />
@@ -57,7 +57,7 @@ function Participants({ ctx }) {
         Quién juega en {ctx.campaign.name} y con qué personaje.{' '}
         <Link href={`${base}/perfil/${encodeURIComponent(ctx.me.username)}`} style={{ color: 'var(--accent-2)' }}>Editar mi perfil</Link>
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '18px', alignItems: 'stretch' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, calc(50% - 6px)), 1fr))', gap: 'clamp(10px, 3vw, 18px)', alignItems: 'stretch' }}>
         {members.map(m => (
           <ParticipantCard key={m.username} member={m} isMe={m.username === ctx.me.username}
             href={`${base}/perfil/${encodeURIComponent(m.username)}`} />

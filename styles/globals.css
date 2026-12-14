@@ -132,3 +132,18 @@ h1 { font-family: var(--font-display); }
 .arcanum-no-spin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 .ft-hide-all { display: none; }
+
+/* Móvil: botones flotantes algo más pequeños y pegados al borde. */
+@media (max-width: 860px) {
+  .fab { width: 46px !important; height: 46px !important; right: 14px !important; }
+  .fab-msg { bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+  .fab-notes { bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+  .wl-main:has(.arcanum-fullheight) { padding-bottom: 0 !important; }
+}
+
+/* Contenido de la wiki en pantallas estrechas: tablas y código con su propio
+   desplazamiento, imágenes que no se salen y enlaces largos que se parten. */
+.wiki-content { overflow-wrap: anywhere; }
+.wiki-content table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.wiki-content pre { max-width: 100%; overflow-x: auto; }
+.wiki-content img, .wiki-content video, .wiki-content iframe { max-width: 100%; height: auto; }

@@ -411,7 +411,7 @@ function Combat({ ctx }) {
   };
 
   return (
-    <div style={{ padding: '12px clamp(8px, 2vw, 20px) 0' }}>
+    <div className="arcanum-fullheight" style={{ padding: '12px clamp(8px, 2vw, 20px) 0' }}>
       <datalist id="arcanum-conditions">{CONDITIONS.map(c => <option key={c} value={c} />)}</datalist>
 
       {/* Cabecera */}
@@ -420,7 +420,7 @@ function Combat({ ctx }) {
           ⚔️ {isDM ? 'Combate' : map?.name || 'Combate'}
         </h1>
         {isDM && (
-          <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', flex: '1 1 200px', minWidth: 0, paddingBottom: '2px' }}>
+          <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', flex: '1 1 260px', minWidth: 0, paddingBottom: '2px' }}>
             {list.map(e => (
               <button key={e.id} type="button" style={chip(e.id === encounter?.id)} onClick={() => e.id !== encounter?.id && openEncounter(e.id)}>
                 {e.mapId && e.mapId === live.activeMapId ? '🔴 ' : ''}{e.name}
@@ -532,11 +532,11 @@ function Combat({ ctx }) {
                 )}
               </div>
 
-              <div style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', gap: '6px', zIndex: 100 }}>
+              {map.imageUrl && <div style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', gap: '6px', zIndex: 100 }}>
                 <button type="button" style={toolBtn(false)} onClick={() => boardRef.current?.zoom(1.25)} aria-label="Acercar">＋</button>
                 <button type="button" style={toolBtn(false)} onClick={() => boardRef.current?.zoom(0.8)} aria-label="Alejar">−</button>
                 <button type="button" style={toolBtn(false)} onClick={() => boardRef.current?.fit()} aria-label="Ver todo el mapa" title="Ver todo">⤢</button>
-              </div>
+              </div>}
 
               {/* Ficha seleccionada / ayuda */}
               <div style={{ position: 'absolute', left: 10, bottom: 10, right: 90, zIndex: 100, display: 'flex', pointerEvents: 'none' }}>
