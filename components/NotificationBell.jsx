@@ -69,7 +69,7 @@ export default function NotificationBell() {
         )}
       </button>
       {open && (
-        <div style={{
+        <div className="bell-panel" style={{
           position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 'min(360px, calc(100vw - 24px))', maxHeight: '70vh',
           display: 'flex', flexDirection: 'column', background: 'var(--bg-panel)', backdropFilter: 'blur(20px)',
           border: '1px solid var(--border)', borderRadius: '12px', boxShadow: '0 16px 48px rgba(0,0,0,0.55)', zIndex: 320, overflow: 'hidden',

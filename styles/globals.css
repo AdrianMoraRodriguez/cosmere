@@ -147,3 +147,11 @@ h1 { font-family: var(--font-display); }
 .wiki-content table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .wiki-content pre { max-width: 100%; overflow-x: auto; }
 .wiki-content img, .wiki-content video, .wiki-content iframe { max-width: 100%; height: auto; }
+
+/* Móvil: el panel de avisos ocupa el ancho de la pantalla bajo la barra. */
+@media (max-width: 860px) {
+  .bell-panel {
+    position: fixed !important; left: 10px !important; right: 10px !important; width: auto !important;
+    top: calc(58px + env(safe-area-inset-top)) !important; max-height: calc(100dvh - 80px) !important;
+  }
+}

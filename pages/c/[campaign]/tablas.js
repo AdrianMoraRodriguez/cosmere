@@ -1,5 +1,5 @@
 import { useRouter } from 'next/router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import CampaignShell from '../../../components/CampaignShell';
 import { Badge, Button, Card, ErrorText, Input, Label, Loading, Modal, copyToClipboard } from '../../../components/ui';
 import { api } from '../../../lib/client';
@@ -156,8 +156,22 @@ function TablesTab({ ctx, tables, reload }) {
       </Card>
 
       <TableModal open={editing !== null} onClose={() => setEditing(null)} ctx={ctx} table={editing} onSaved={reload} />
-      <style>{'@media (max-width: 860px) { .tables-grid { grid-template-columns: minmax(0, 1fr) !important; } }'}</style>
     </div>
+  );
+}
+
+// Campo de texto que crece con su contenido (los rasgos largos se ven enteros).
+function AutoText({ value, onChange }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea ref={ref} rows={1} value={value} onChange={e => onChange(e.target.value.replace(/\n/g, ' '))}
+      style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text-1)', fontSize: '14px', fontFamily: 'inherit', resize: 'none', lineHeight: 1.4, padding: '6px 0', overflow: 'hidden' }} />
   );
 }
 
@@ -169,6 +183,8 @@ function NpcTab({ ctx, tables }) {
   const [locked, setLocked] = useState({});
   const [npc, setNpc] = useState({});
   const [copied, setCopied] = useState(false);
+  // En el móvil, las fuentes empiezan plegadas (el PNJ es lo importante).
+  const [sourcesOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia('(max-width: 860px)').matches);
 
   const rollField = id => {
     const src = sources[id];
@@ -195,18 +211,17 @@ function NpcTab({ ctx, tables }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 300px)', gap: '20px' }} className="tables-grid">
       <Card>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
-          <h2 style={{ color: 'var(--text-1)', fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, margin: 0, flex: 1, minWidth: '200px' }}>{npc.nombre || '…'}</h2>
+        <div className="npc-head" style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+          <h2 style={{ color: 'var(--text-1)', fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, margin: 0, flex: 1, minWidth: '200px', overflowWrap: 'anywhere' }}>{npc.nombre || '…'}</h2>
           <Button variant="primary" onClick={generate}>🎲 Generar otro</Button>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {NPC_FIELDS.map(f => (
-            <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', borderRadius: '9px', background: locked[f.id] ? 'var(--bg-active)' : 'var(--bg-input)', border: `1px solid ${locked[f.id] ? 'var(--accent)' : 'var(--border-card)'}` }}>
-              <span style={{ width: '120px', flexShrink: 0, color: 'var(--text-5)', fontSize: '12.5px', fontWeight: 600 }}>{f.label}</span>
-              <input value={npc[f.id] || ''} onChange={e => setNpc(n => ({ ...n, [f.id]: e.target.value }))}
-                style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text-1)', fontSize: '14px', fontFamily: 'inherit' }} />
-              <button type="button" title="Volver a tirar solo esto" onClick={() => setNpc(n => ({ ...n, [f.id]: rollField(f.id) }))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '14px' }}>🎲</button>
-              <button type="button" title={locked[f.id] ? 'Desbloquear' : 'Fijar (no cambia al generar otro)'} onClick={() => setLocked(l => ({ ...l, [f.id]: !l[f.id] }))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '14px', opacity: locked[f.id] ? 1 : 0.45 }}>{locked[f.id] ? '🔒' : '🔓'}</button>
+            <div key={f.id} className="npc-row" style={{ display: 'flex', alignItems: 'center', gap: '6px 10px', padding: '8px 10px', borderRadius: '9px', background: locked[f.id] ? 'var(--bg-active)' : 'var(--bg-input)', border: `1px solid ${locked[f.id] ? 'var(--accent)' : 'var(--border-card)'}` }}>
+              <span className="npc-label" style={{ width: '120px', flexShrink: 0, color: 'var(--text-5)', fontSize: '12.5px', fontWeight: 600 }}>{f.label}</span>
+              <AutoText value={npc[f.id] || ''} onChange={v => setNpc(n => ({ ...n, [f.id]: v }))} />
+              <button type="button" title="Volver a tirar solo esto" onClick={() => setNpc(n => ({ ...n, [f.id]: rollField(f.id) }))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', width: 36, height: 36, flexShrink: 0, borderRadius: '8px' }}>🎲</button>
+              <button type="button" title={locked[f.id] ? 'Desbloquear' : 'Fijar (no cambia al generar otro)'} onClick={() => setLocked(l => ({ ...l, [f.id]: !l[f.id] }))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', width: 36, height: 36, flexShrink: 0, borderRadius: '8px', opacity: locked[f.id] ? 1 : 0.45 }}>{locked[f.id] ? '🔒' : '🔓'}</button>
             </div>
           ))}
         </div>
@@ -216,7 +231,8 @@ function NpcTab({ ctx, tables }) {
         </div>
       </Card>
       <Card style={{ alignSelf: 'start' }}>
-        <h3 style={{ color: 'var(--text-1)', fontSize: '14px', margin: '0 0 6px' }}>De dónde sale cada cosa</h3>
+        <details open={sourcesOpen}>
+        <summary style={{ color: 'var(--text-1)', fontSize: '14px', fontWeight: 700, margin: '0 0 6px', cursor: 'pointer' }}>De dónde sale cada cosa</summary>
         <p style={{ color: 'var(--text-5)', fontSize: '12.5px', margin: '0 0 12px', lineHeight: 1.5 }}>
           Por defecto se usan listas genéricas de fantasía. Elige una de tus tablas para que salgan nombres o rasgos de tu mundo.
         </p>
@@ -225,13 +241,14 @@ function NpcTab({ ctx, tables }) {
             <label key={f.id} style={{ display: 'flex', flexDirection: 'column', gap: '3px', color: 'var(--text-4)', fontSize: '12px' }}>
               {f.label}
               <select value={sources[f.id] || ''} onChange={e => setSource(f.id, e.target.value)}
-                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-input)', borderRadius: '7px', padding: '5px 8px', color: 'var(--text-2)', fontSize: '12.5px' }}>
+                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-input)', borderRadius: '7px', padding: '7px 8px', color: 'var(--text-2)', fontSize: '14px' }}>
                 <option value="">Lista integrada</option>
                 {tables.map(t => <option key={t.id} value={t.id}>Tabla: {t.name}</option>)}
               </select>
             </label>
           ))}
         </div>
+        </details>
       </Card>
     </div>
   );
@@ -247,13 +264,23 @@ function Tables({ ctx }) {
   if (error) return <div style={{ padding: '48px', color: 'var(--text-4)' }}>{error}</div>;
   if (!tables) return <Loading />;
   return (
-    <div style={{ padding: '32px 36px 60px', maxWidth: '1150px' }}>
+    <div style={{ padding: 'clamp(18px, 4vw, 32px) clamp(14px, 4vw, 36px) 60px', maxWidth: '1150px' }}>
+      <style>{`
+        @media (max-width: 860px) {
+          .tables-grid { grid-template-columns: minmax(0, 1fr) !important; }
+          .npc-row { flex-wrap: wrap; row-gap: 2px !important; }
+          .npc-row .npc-label { width: 100% !important; }
+          .npc-row textarea { font-size: 16px !important; }
+          .npc-head h2 { min-width: 0 !important; flex-basis: 100% !important; }
+          .npc-head button { flex: 1 1 100%; padding: 12px !important; }
+        }
+      `}</style>
       <h1 style={{ color: 'var(--text-1)', fontSize: '26px', fontWeight: 700, margin: '0 0 6px' }}>{ctx.isDM ? 'Herramientas del DM' : 'Tablas aleatorias'}</h1>
       <p style={{ color: 'var(--text-5)', fontSize: '14px', margin: '0 0 18px' }}>
         {ctx.isDM ? 'Tablas para tirar en mitad de la partida y un generador de PNJ al vuelo.' : 'Las tablas que el DM ha compartido con la mesa.'}
       </p>
       {ctx.isDM && (
-        <div style={{ display: 'flex', gap: '6px', marginBottom: '18px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '18px', maxWidth: '460px' }}>
           <button type="button" style={tab(view === 'tablas')} onClick={() => setView('tablas')}>🎲 Tablas aleatorias</button>
           <button type="button" style={tab(view === 'pnj')} onClick={() => setView('pnj')}>🧑 Generador de PNJ</button>
         </div>
