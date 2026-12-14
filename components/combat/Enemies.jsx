@@ -56,10 +56,10 @@ export function AddEnemiesModal({ open, onClose, enemies, preselect, onAdd, camp
 
   const addFromWiki = () => {
     if (!picked) return;
-    const { hpMin, hpMax, notes } = picked.enemy;
+    const { hpMin, hpMax, notes, movement = null } = picked.enemy;
     const items = Array.from({ length: count }, () => {
       const max = mode === 'max' ? hpMax : mode === 'avg' ? Math.round((hpMin + hpMax) / 2) : randomIn(hpMin, hpMax);
-      return { id: uid(), name: picked.title, slug: picked.slug, hp: max, hpMax: max, notes, conditions: [], color: null };
+      return { id: uid(), name: picked.title, slug: picked.slug, hp: max, hpMax: max, notes, movement, conditions: [], color: null };
     });
     onAdd(items);
   };
@@ -177,7 +177,7 @@ export function AddEnemiesModal({ open, onClose, enemies, preselect, onAdd, camp
 
 export function EditCombatantModal({ combatant, onClose, onSave, onRemove, onDuplicate }) {
   const [form, setForm] = useState(null);
-  useEffect(() => { if (combatant) setForm({ ...combatant, hp: String(combatant.hp), hpMax: String(combatant.hpMax) }); }, [combatant]);
+  useEffect(() => { if (combatant) setForm({ ...combatant, hp: String(combatant.hp), hpMax: String(combatant.hpMax), movement: combatant.movement ? String(combatant.movement) : '' }); }, [combatant]);
   if (!combatant || !form) return null;
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
   return (
@@ -187,6 +187,7 @@ export function EditCombatantModal({ combatant, onClose, onSave, onRemove, onDup
         <div style={{ display: 'flex', gap: '10px' }}>
           <div style={{ flex: 1 }}><Label>PV actuales</Label><Input type="number" inputMode="numeric" value={form.hp} onChange={set('hp')} /></div>
           <div style={{ flex: 1 }}><Label>PV máximos</Label><Input type="number" inputMode="numeric" min="1" value={form.hpMax} onChange={set('hpMax')} /></div>
+          <div style={{ flex: 1 }}><Label hint="por acción">Movimiento</Label><Input type="number" inputMode="decimal" min="0" step="any" value={form.movement} onChange={set('movement')} /></div>
         </div>
         <div>
           <Label>Color</Label>
@@ -217,6 +218,7 @@ export function EditCombatantModal({ combatant, onClose, onSave, onRemove, onDup
             name: form.name.trim() || combatant.name,
             hp: Math.round(Number(form.hp) || 0),
             hpMax: Math.max(1, Math.round(Number(form.hpMax) || combatant.hpMax)),
+            movement: Number(form.movement) > 0 ? Number(form.movement) : null,
           })}>Guardar</Button>
         </div>
       </div>

@@ -157,6 +157,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
   const [hpMin, setHpMin] = useState('');
   const [hpMax, setHpMax] = useState('');
   const [combatNotes, setCombatNotes] = useState('');
+  const [movement, setMovement] = useState('');
   const [meta, setMeta] = useState(null); // { updated_at, source, conflictData }
 
   const [dirty, setDirty] = useState(false);
@@ -182,6 +183,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       setKind(page.kind === 'enemy' ? 'enemy' : 'page');
       setHpMin(page.enemy ? String(page.enemy.hpMin) : '');
       setHpMax(page.enemy ? String(page.enemy.hpMax) : '');
+      setMovement(page.enemy?.movement ? String(page.enemy.movement) : '');
       setCombatNotes(page.enemy?.notes || '');
       setMeta({ updated_at: page.updated_at, source: page.source, conflictData: page.conflictData });
       setInitialContent(page.content);
@@ -266,7 +268,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       isIndex,
       isSubindex,
       kind,
-      enemy: kind === 'enemy' ? { hpMin: hpMin || hpMax, hpMax: hpMax || hpMin, notes: combatNotes } : undefined,
+      enemy: kind === 'enemy' ? { hpMin: hpMin || hpMax, hpMax: hpMax || hpMin, notes: combatNotes, movement: movement || null } : undefined,
     };
     setSaving(true);
     try {
@@ -287,7 +289,7 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
       setError(err.message);
       setSaving(false);
     }
-  }, [saving, slug, title, visibility, allowedUsers, spoilers, isIndex, isSubindex, kind, hpMin, hpMax, combatNotes, isNew, apiBase, editSlug, meta, ctx, router, campaign.id, leaveTo]);
+  }, [saving, slug, title, visibility, allowedUsers, spoilers, isIndex, isSubindex, kind, hpMin, hpMax, combatNotes, movement, isNew, apiBase, editSlug, meta, ctx, router, campaign.id, leaveTo]);
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -433,13 +435,17 @@ export default function PageEditor({ ctx, mode, slug: editSlug }) {
                 <Input type="number" min="1" inputMode="numeric" value={hpMax} onChange={e => touch(setHpMax)(e.target.value)} placeholder="30" style={{ fontSize: '13px', padding: '7px 8px' }} />
               </div>
             </div>
+            <div style={{ width: '120px' }}>
+              <Label hint="por acción">Movimiento</Label>
+              <Input type="number" min="0" step="any" inputMode="decimal" value={movement} onChange={e => touch(setMovement)(e.target.value)} placeholder="7,5" style={{ fontSize: '13px', padding: '7px 8px' }} />
+            </div>
             <div style={{ flex: '1 1 280px' }}>
               <Label hint="defensa, ataques… se ve en el combate">Notas de combate</Label>
               <Input value={combatNotes} onChange={e => touch(setCombatNotes)(e.target.value)} maxLength={1000}
                 placeholder="Defensa 14 · Garras +5 (2d6) · Vulnerable al fuego" style={{ fontSize: '13px', padding: '7px 10px' }} />
             </div>
             <div style={{ flexBasis: '100%', color: 'var(--text-6)', fontSize: '11.5px' }}>
-              Los PV y las notas de combate solo los ve el DM, aunque reveles la página. La primera imagen de la página será su retrato en el combate.
+              Los PV, el movimiento y las notas de combate solo los ve el DM, aunque reveles la página. El movimiento va en la misma unidad que la cuadrícula del mapa (metros, pies…). La primera imagen de la página será su retrato en el combate.
             </div>
           </div>
         )}

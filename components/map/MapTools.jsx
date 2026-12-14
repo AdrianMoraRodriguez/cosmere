@@ -8,6 +8,8 @@ import { COMBAT_COLORS } from '../../lib/enemies';
 
 export const POLL_MS = 2500;
 export const PING_MS = 3200;
+// Cada jugador puede señalar como mucho una vez cada 3 s.
+export const PING_COOLDOWN_MS = 3000;
 const EXT_BY_TYPE = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 export function namedImage(file) {
@@ -22,6 +24,90 @@ export const toolBtn = active => ({
   background: active ? 'var(--accent)' : 'rgba(12,10,20,0.85)', color: active ? 'var(--accent-contrast)' : '#e5e7eb',
   border: `1px solid ${active ? 'var(--accent)' : 'rgba(255,255,255,0.14)'}`, backdropFilter: 'blur(8px)',
 });
+
+// Grupo de botones secundarios de una herramienta (en la barra del mapa).
+export const subGroup = {
+  display: 'inline-flex', gap: '4px', padding: '3px', borderRadius: '14px', background: 'rgba(12,10,20,0.55)',
+  border: '1px solid rgba(255,255,255,0.08)', flexWrap: 'wrap',
+};
+
+const mini = active => ({
+  padding: '3px 9px', borderRadius: '99px', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap', fontFamily: 'inherit',
+  border: `1px solid ${active ? '#fbbf24' : 'rgba(255,255,255,0.18)'}`, background: active ? 'rgba(251,191,36,0.2)' : 'transparent',
+  color: active ? '#fde68a' : '#d1d5db', fontWeight: active ? 700 : 500,
+});
+
+// Movimiento de una ficha (por acción), editable.
+export function MovementField({ token, unit, onSave }) {
+  const [value, setValue] = useState(token.movement ?? '');
+  useEffect(() => { setValue(token.movement ?? ''); }, [token.id, token.movement]);
+  const commit = () => {
+    const n = Number(String(value).replace(',', '.'));
+    const next = value === '' ? null : Number.isFinite(n) && n >= 0 ? n : token.movement ?? null;
+    if (next !== (token.movement ?? null)) onSave(next);
+  };
+  return (
+    <label title="Movimiento por acción (la regla lo usa para contar acciones)" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#d1d5db', fontSize: '12px' }}>
+      🏃
+      <input value={value} onChange={e => setValue(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        inputMode="decimal" placeholder="—" aria-label="Movimiento por acción"
+        style={{ width: 46, padding: '3px 6px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(0,0,0,0.35)', color: '#fff', fontSize: '12.5px', textAlign: 'center' }} />
+      <span style={{ color: '#9ca3af' }}>{unit || ''}/acc.</span>
+    </label>
+  );
+}
+
+// Luz que lleva una ficha (antorcha, linterna…).
+export function TokenLightControls({ light, onChange }) {
+  const on = Boolean(light?.on);
+  const base = light || { radius: 4, on: true, cone: false, dir: 0, angle: 60, color: '#ffcf6e' };
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+      <button type="button" style={mini(on)} onClick={() => onChange(on ? { ...base, on: false } : { ...base, on: true })} title="Luz que lleva la ficha">🔥 {on ? 'Luz' : 'Sin luz'}</button>
+      {on && [2, 4, 6, 8].map(r => <button key={r} type="button" style={mini(base.radius === r)} onClick={() => onChange({ ...base, radius: r })}>{r}</button>)}
+      {on && <button type="button" style={mini(base.cone)} onClick={() => onChange({ ...base, cone: !base.cone })} title="Luz en cono (linterna)">◣</button>}
+      {on && base.cone && (
+        <input type="range" min="-180" max="180" step="15" value={base.dir} onChange={e => onChange({ ...base, dir: Number(e.target.value) })}
+          aria-label="Hacia dónde apunta" title="Hacia dónde apunta" style={{ width: 80, accentColor: '#fbbf24' }} />
+      )}
+    </span>
+  );
+}
+
+const LIGHT_COLORS = ['#ffcf6e', '#ff8a3d', '#fef3c7', '#93c5fd', '#a7f3d0', '#c4b5fd', '#f87171'];
+
+// Luz fija seleccionada (DM).
+export function LightPanel({ light, onChange, onDelete, onClose }) {
+  return (
+    <div style={{
+      pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 12px', borderRadius: '14px',
+      background: 'rgba(12,10,20,0.92)', border: `1px solid ${light.color}`, backdropFilter: 'blur(8px)', maxWidth: '100%', color: '#e5e7eb', fontSize: '12.5px',
+    }}>
+      <button type="button" style={mini(light.on)} onClick={() => onChange({ on: !light.on })}>{light.on ? '💡 Encendida' : '🌑 Apagada'}</button>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+        Radio
+        <input type="range" min="0.5" max="20" step="0.5" value={light.radius} onChange={e => onChange({ radius: Number(e.target.value) })} style={{ width: 90, accentColor: light.color }} />
+        <span style={{ minWidth: 52 }}>{light.radius} cas.</span>
+      </span>
+      <button type="button" style={mini(light.cone)} onClick={() => onChange({ cone: !light.cone })} title="Luz en cono">◣ Cono</button>
+      {light.cone && (
+        <>
+          <input type="range" min="-180" max="180" step="5" value={light.dir} onChange={e => onChange({ dir: Number(e.target.value) })} aria-label="Dirección" title="Dirección" style={{ width: 90, accentColor: light.color }} />
+          {[30, 60, 90, 120].map(a => <button key={a} type="button" style={mini(light.angle === a)} onClick={() => onChange({ angle: a })}>{a}°</button>)}
+        </>
+      )}
+      <span style={{ display: 'inline-flex', gap: '3px' }}>
+        {LIGHT_COLORS.map(c => (
+          <button key={c} type="button" aria-label={`Color ${c}`} onClick={() => onChange({ color: c })} style={{
+            width: 18, height: 18, borderRadius: '50%', background: c, cursor: 'pointer', border: light.color === c ? '2px solid #fff' : '1px solid rgba(0,0,0,0.5)',
+          }} />
+        ))}
+      </span>
+      <button type="button" style={{ ...mini(false), color: '#fca5a5' }} onClick={onDelete}>Quitar</button>
+      <button type="button" onClick={onClose} aria-label="Cerrar" style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '14px' }}>✕</button>
+    </div>
+  );
+}
 
 const pill = active => ({
   padding: '6px 12px', borderRadius: '99px', fontSize: '13px', cursor: 'pointer', whiteSpace: 'nowrap',
@@ -117,19 +203,35 @@ export function MapSettings({ open, onClose, campaignId, map, onPatch, onUploade
         </Row>
       </div>
 
-      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-1)', fontWeight: 600, cursor: 'pointer' }}>
           <input type="checkbox" checked={map.fog.enabled} onChange={e => onPatch({ fog: { ...map.fog, enabled: e.target.checked } })} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
           Niebla de guerra
         </label>
-        <div style={{ color: 'var(--text-6)', fontSize: '12px', marginTop: '-4px' }}>
-          Los jugadores solo ven las zonas descubiertas. Usa la herramienta 🌫️ del mapa para descubrir o tapar arrastrando.
+        <div style={{ color: 'var(--text-6)', fontSize: '12px', marginTop: '-6px', lineHeight: 1.5 }}>
+          Los jugadores ven alrededor de sus PJ y lo que esté iluminado. Las paredes (🧱) cortan la visión; las luces (💡) iluminan.
+          Con 🌫️ puedes revelar o tapar zonas a mano.
         </div>
         {map.fog.enabled && (
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <Button size="sm" onClick={() => onPatch({ fog: { ...map.fog, revealed: [] } })}>Tapar todo</Button>
-            <Button size="sm" onClick={() => onPatch({ fog: { ...map.fog, revealed: [{ x: -50000, y: -50000, w: 100000, h: 100000 }] } })}>Descubrir todo</Button>
-          </div>
+          <>
+            <Row label={`Visión de los PJ: ${map.fog.pcVision > 0 ? `${map.fog.pcVision} casillas` : 'sin límite (de día)'}`}>
+              <Slider value={map.fog.pcVision} min={0} max={30} step={0.5} onChange={v => onPatch({ fog: { ...map.fog, pcVision: Math.max(0, v) } })} />
+            </Row>
+            <div style={{ color: 'var(--text-6)', fontSize: '12px', marginTop: '-6px' }}>0 = ven hasta donde les dejen las paredes (exteriores de día).</div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-2)', fontSize: '14px', cursor: 'pointer' }}>
+              <input type="checkbox" checked={map.fog.explore} onChange={e => onPatch({ fog: { ...map.fog, explore: e.target.checked } })} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
+              Recordar lo explorado (se ve en penumbra)
+            </label>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Button size="sm" onClick={() => confirm('¿Olvidar todo lo explorado? Volverá a estar a oscuras lo que no se vea ahora.') && onPatch({ resetExplored: true })}>Olvidar explorado</Button>
+              <Button size="sm" disabled={!map.fog.shapes?.length} onClick={() => confirm('¿Quitar todas las zonas reveladas y tapadas a mano?') && onPatch({ fog: { ...map.fog, shapes: [] } })}>Quitar formas ({map.fog.shapes?.length || 0})</Button>
+              <Button size="sm" onClick={() => onPatch({ fog: { ...map.fog, shapes: [...(map.fog.shapes || []), { id: Math.random().toString(36).slice(2, 10), op: 'reveal', type: 'rect', x: -50000, y: -50000, w: 100000, h: 100000 }] } })}>Revelar todo</Button>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Button size="sm" disabled={!map.walls?.length} onClick={() => confirm('¿Quitar todas las paredes y puertas?') && onPatch({ walls: [] })}>Quitar paredes ({map.walls?.length || 0})</Button>
+              <Button size="sm" disabled={!map.lights?.length} onClick={() => confirm('¿Quitar todas las luces del mapa?') && onPatch({ lights: [] })}>Quitar luces ({map.lights?.length || 0})</Button>
+            </div>
+          </>
         )}
       </div>
 

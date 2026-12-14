@@ -164,7 +164,7 @@ def to_bool(value):
 
 
 def parse_enemy(fm):
-    """Frontmatter de un enemigo: tipo: enemigo · pv: 20-30 · combate: "notas"."""
+    """Frontmatter de un enemigo: tipo: enemigo · pv: 20-30 · movimiento: 7.5 · combate: "notas"."""
     tipo = str(fm.get("tipo", fm.get("type", ""))).strip().lower()
     if tipo not in ("enemigo", "enemy"):
         return "page", {}
@@ -175,7 +175,14 @@ def parse_enemy(fm):
     if hi < lo:
         lo, hi = hi, lo
     notes = str(fm.get("combate", fm.get("notas_combate", "")) or "").strip()[:1000]
-    return "enemy", {"hpMin": lo, "hpMax": hi, "notes": notes}
+    enemy = {"hpMin": lo, "hpMax": hi, "notes": notes}
+    try:
+        mov = float(str(fm.get("movimiento", fm.get("movement", ""))).replace(",", ".").strip())
+        if mov > 0:
+            enemy["movement"] = min(mov, 10000)
+    except ValueError:
+        pass
+    return "enemy", enemy
 
 
 def read_note(path, campaign_dir):

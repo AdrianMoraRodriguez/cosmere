@@ -4,7 +4,7 @@
 //   POST { label, color?, image?, size?, hidden?, x, y, kind? } → una ficha suelta
 
 import { apiHandler, HttpError, requireMember, db, check } from '../../../../../../../lib/api';
-import { TOKEN_COLUMNS, layout, loadTokens, missingPlayerTokens, normalizeGrid, requireMap, sanitizeTokenInput, snapPoint, tokenPayload } from '../../../../../../../lib/maps';
+import { TOKEN_COLUMNS, layout, loadTokens, mapVision, missingPlayerTokens, normalizeGrid, requireMap, sanitizeTokenInput, snapPoint, tokenPayload } from '../../../../../../../lib/maps';
 import { broadcast } from '../../../../../../../lib/liveServer';
 import { sanitizeCombatants } from '../../../../../../../lib/enemies';
 import { contentForRole, firstImageName } from '../../../../../../../lib/wiki';
@@ -37,7 +37,7 @@ export default apiHandler({
           map_id: map.id, kind: 'enemy', label: c.name, color: c.color, combatant_id: c.id,
           // Retrato: la primera imagen de su página de enemigo (la resuelve el navegador).
           image: c.slug && imageOf[c.slug] ? `wiki:${imageOf[c.slug]}` : null,
-          defeated: c.hp <= 0,
+          defeated: c.hp <= 0, movement: c.movement ?? null,
           x: spots[i].x, y: spots[i].y,
         }));
     } else {
@@ -48,6 +48,7 @@ export default apiHandler({
 
     if (!rows.length) return res.status(200).json({ tokens: [] });
     const saved = check(await db().from('map_tokens').insert(rows).select(TOKEN_COLUMNS));
+    await mapVision(map, [...existing, ...saved]); // los PJ nuevos ya ven a su alrededor
     await broadcast(member.campaignId, 'tokens', { mapId: map.id });
     res.status(201).json({ tokens: saved.map(t => tokenPayload(t, member.campaignId)) });
   },

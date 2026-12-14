@@ -9,12 +9,15 @@ import { useRouter } from 'next/router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import CampaignShell from '../../../components/CampaignShell';
 import MapBoard, { tokenColor } from '../../../components/map/MapBoard';
-import { MapSettings, NewTokenModal, PING_MS, POLL_MS, namedImage, toolBtn } from '../../../components/map/MapTools';
+import {
+  LightPanel, MapSettings, MovementField, NewTokenModal, PING_COOLDOWN_MS, PING_MS, POLL_MS, TokenLightControls, namedImage, subGroup, toolBtn,
+} from '../../../components/map/MapTools';
 import { AddEnemiesModal, CONDITIONS, CombatantCard, EditCombatantModal, chip, uid } from '../../../components/combat/Enemies';
 import { Button, ErrorText, Input, Label, Loading, Modal } from '../../../components/ui';
 import { api } from '../../../lib/client';
 import { nextColors } from '../../../lib/enemies';
 import { onLive, sendLive, setActiveMapLocally, useLive } from '../../../lib/live';
+import { isVisibleAt } from '../../../lib/vision';
 
 const WIDE = '(min-width: 1000px)';
 
@@ -57,7 +60,13 @@ function Combat({ ctx }) {
   const [saveState, setSaveState] = useState('saved');
   const [tab, setTab] = useState('map');              // móvil del DM: 'map' | 'enemies'
   const [mode, setMode] = useState('move');
-  const [fogTool, setFogTool] = useState('reveal');
+  const [fogOp, setFogOp] = useState('reveal');        // revelar | tapar
+  const [fogShape, setFogShape] = useState('rect');    // rect | circle | poly | cone
+  const [coneAngle, setConeAngle] = useState(60);
+  const [wallDoor, setWallDoor] = useState(false);
+  const [eraser, setEraser] = useState(false);
+  const [selectedLightId, setSelectedLightId] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [remoteDrags, setRemoteDrags] = useState({});
   const [pings, setPings] = useState([]);
@@ -86,6 +95,8 @@ function Combat({ ctx }) {
   const patchTimer = useRef(null);
   const pendingPatch = useRef({});
   const pendingMoves = useRef(new Map());
+  const lastPing = useRef(0);
+  const pingFrom = useRef(new Map());
 
   // Alto disponible.
   useLayoutEffect(() => {
@@ -165,6 +176,12 @@ function Combat({ ctx }) {
 
   // ── Tiempo real
   const addPing = useCallback(p => {
+    // Cada jugador, como mucho una señal cada ~3 s (aunque su app no lo respete).
+    if (p.user && !p.dm) {
+      const now = Date.now();
+      if (now - (pingFrom.current.get(p.user) || 0) < PING_COOLDOWN_MS - 500) return;
+      pingFrom.current.set(p.user, now);
+    }
     const id = Math.random().toString(36).slice(2);
     setPings(l => [...l, { ...p, id }]);
     setTimeout(() => setPings(l => l.filter(x => x.id !== id)), PING_MS);
@@ -255,6 +272,8 @@ function Combat({ ctx }) {
       const { token } = await api(`${base}/maps/${map.id}/tokens/${id}`, { method: 'PATCH', body: { x, y } });
       pendingMoves.current.delete(id);
       setTokens(l => l.map(t => (t.id === id ? token : t)));
+      // Con niebla, moverse cambia lo que se ve.
+      if (map.fog?.enabled) loadMap(map.id);
     } catch (err) {
       pendingMoves.current.delete(id);
       if (before) setTokens(l => l.map(t => (t.id === id ? before : t)));
@@ -263,9 +282,11 @@ function Combat({ ctx }) {
   };
 
   const patchToken = async (id, body) => {
+    setTokens(l => l.map(t => (t.id === id ? { ...t, ...body } : t)));
     try {
       const { token } = await api(`${base}/maps/${map.id}/tokens/${id}`, { method: 'PATCH', body });
       setTokens(l => l.map(t => (t.id === id ? token : t)));
+      if (map.fog?.enabled && (body.light !== undefined || body.hidden !== undefined)) loadMap(map.id);
     } catch (err) { setError(err.message); }
   };
 
@@ -294,7 +315,8 @@ function Combat({ ctx }) {
   };
 
   const patchMap = useCallback(patch => {
-    setMap(m => (m ? { ...m, ...patch, grid: patch.grid ? { ...m.grid, ...patch.grid } : m.grid, fog: patch.fog ? { ...m.fog, ...patch.fog } : m.fog } : m));
+    const { resetExplored, ...visible } = patch;
+    setMap(m => (m ? { ...m, ...visible, grid: patch.grid ? { ...m.grid, ...patch.grid } : m.grid, fog: patch.fog ? { ...m.fog, ...patch.fog } : m.fog, ...(resetExplored ? { explored: null } : {}) } : m));
     pendingPatch.current = { ...pendingPatch.current, ...patch };
     clearTimeout(patchTimer.current);
     return new Promise(resolve => {
@@ -328,16 +350,47 @@ function Combat({ ctx }) {
     return () => window.removeEventListener('paste', onPaste);
   }, [isDM, map?.id, map?.imageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const onFogRect = (r, toolKind) => {
-    const fog = mapRef.current.fog;
-    const revealed = toolKind === 'reveal'
-      ? [...fog.revealed, r]
-      : fog.revealed.filter(x => !(x.x < r.x + r.w && x.x + x.w > r.x && x.y < r.y + r.h && x.y + x.h > r.y));
-    patchMap({ fog: { ...fog, revealed } });
+  // Niebla, paredes y luces (DM).
+  const onFogShape = shape => { const fog = mapRef.current.fog; patchMap({ fog: { ...fog, shapes: [...(fog.shapes || []), shape] } }); };
+  const onFogErase = id => { const fog = mapRef.current.fog; patchMap({ fog: { ...fog, shapes: (fog.shapes || []).filter(x => x.id !== id) } }); };
+  const onWallsChange = walls => patchMap({ walls });
+  const onLightsChange = lights => patchMap({ lights });
+  const patchLight = (id, patch) => onLightsChange((mapRef.current.lights || []).map(l => (l.id === id ? { ...l, ...patch } : l)));
+  const onSize = size => {
+    const cur = mapRef.current?.size;
+    if (isDM && (!cur || cur.w !== size.w || cur.h !== size.h)) patchMap({ size });
+  };
+
+  // Movimiento para la regla: el de la ficha desde la que se mide; si no, el
+  // de tu PJ (o el de la ficha seleccionada).
+  const movementFor = fromId => {
+    const from = fromId && tokens.find(t => t.id === fromId);
+    if (from?.movement > 0) return from.movement;
+    const mine = tokens.find(t => t.kind === 'pc' && t.owner === me);
+    if (!isDM && mine?.movement > 0) return mine.movement;
+    const sel = tokens.find(t => t.id === selectedId);
+    return sel?.movement > 0 ? sel.movement : null;
+  };
+
+  // Lo que se arrastra en vivo solo se anuncia si los jugadores pueden verlo.
+  const dragLive = (id, x, y) => {
+    const t = tokens.find(k => k.id === id);
+    const fogOn = mapRef.current?.fog?.enabled;
+    if (t && fogOn && t.kind !== 'pc' && (t.hidden || !isVisibleAt({ x, y }, mapRef.current.vision) || !isVisibleAt({ x: t.x, y: t.y }, mapRef.current.vision))) return;
+    if (t?.hidden) return;
+    sendLive('drag', { mapId: map.id, id, x, y });
   };
 
   const ping = (x, y) => {
-    const p = { mapId: map.id, x, y, by: isDM ? 'DM' : (tokens.find(t => t.owner === me)?.label || me), color: isDM ? '#f87171' : '#fbbf24' };
+    const now = Date.now();
+    if (!isDM && now - lastPing.current < PING_COOLDOWN_MS) {
+      const left = Math.ceil((PING_COOLDOWN_MS - (now - lastPing.current)) / 1000);
+      setNotice(`Espera ${left} s para volver a señalar`);
+      setTimeout(() => setNotice(null), 1500);
+      return;
+    }
+    lastPing.current = now;
+    const p = { mapId: map.id, x, y, user: me, dm: isDM, by: isDM ? 'DM' : (tokens.find(t => t.owner === me)?.label || me), color: isDM ? '#f87171' : '#fbbf24' };
     addPing(p);
     sendLive('ping', p);
   };
@@ -402,8 +455,10 @@ function Combat({ ctx }) {
     ['move', '✋', 'Mover'],
     ['ruler', '📏', 'Regla'],
     ['ping', '📍', 'Señalar'],
-    ...(isDM && map?.fog?.enabled ? [['fog', '🌫️', 'Niebla']] : []),
+    ...(isDM && map?.fog?.enabled ? [['fog', '🌫️', 'Niebla'], ['walls', '🧱', 'Paredes'], ['lights', '💡', 'Luces']] : []),
   ];
+  const selectedLight = isDM && mode === 'lights' ? (map?.lights || []).find(l => l.id === selectedLightId) : null;
+  const canEditToken = t => t && (isDM || (t.kind === 'pc' && t.owner === me));
 
   const pickCombatant = c => {
     const t = tokens.find(x => x.combatantId === c.id);
@@ -476,9 +531,13 @@ function Combat({ ctx }) {
             >
               <MapBoard
                 ref={boardRef} imageUrl={map.imageUrl} grid={map.grid} fog={map.fog} tokens={tokens} isDM={isDM} me={me}
-                mode={mode} fogTool={fogTool} selectedId={selectedId} remoteDrags={remoteDrags} pings={pings} canMove={canMove}
-                onSelect={setSelectedId} onMove={moveToken} onPing={ping} onFogRect={onFogRect}
-                onDragLive={(id, x, y) => sendLive('drag', { mapId: map.id, id, x, y })}
+                walls={map.walls || []} lights={map.lights || []} vision={map.vision} explored={map.explored}
+                mode={mode} fogOp={fogOp} fogShape={fogShape} coneAngle={coneAngle} wallDoor={wallDoor} eraser={eraser}
+                selectedId={selectedId} selectedLightId={selectedLightId} remoteDrags={remoteDrags} pings={pings} canMove={canMove}
+                movementFor={movementFor} onSize={onSize}
+                onSelect={setSelectedId} onMove={moveToken} onPing={ping}
+                onFogShape={onFogShape} onFogErase={onFogErase} onWallsChange={onWallsChange} onLightsChange={onLightsChange} onSelectLight={setSelectedLightId}
+                onDragLive={dragLive}
               />
 
               <input ref={quickFileRef} type="file" accept="image/*" hidden onChange={e => { uploadMapImage(e.target.files?.[0]); e.target.value = ''; }} />
@@ -513,9 +572,29 @@ function Combat({ ctx }) {
                   ))}
                   {mode === 'fog' && (
                     <>
-                      <button type="button" style={toolBtn(fogTool === 'reveal')} onClick={() => setFogTool('reveal')}>Descubrir</button>
-                      <button type="button" style={toolBtn(fogTool === 'hide')} onClick={() => setFogTool('hide')}>Tapar</button>
+                      <span style={subGroup}>
+                        <button type="button" style={toolBtn(fogOp === 'reveal' && !eraser)} onClick={() => { setFogOp('reveal'); setEraser(false); }}>Revelar</button>
+                        <button type="button" style={toolBtn(fogOp === 'hide' && !eraser)} onClick={() => { setFogOp('hide'); setEraser(false); }}>Tapar</button>
+                        <button type="button" style={toolBtn(eraser)} onClick={() => setEraser(e => !e)} title="Borrar una forma (clic dentro)">🧽</button>
+                      </span>
+                      {!eraser && (
+                        <span style={subGroup}>
+                          {[['rect', '▭', 'Rectángulo'], ['circle', '◯', 'Círculo'], ['poly', '⬠', 'Polígono: clic en cada punto, doble clic o Intro para cerrar'], ['cone', '◣', 'Cono: arrastra desde el vértice']].map(([k, icon, label]) => (
+                            <button key={k} type="button" style={toolBtn(fogShape === k)} onClick={() => setFogShape(k)} title={label} aria-label={label}>{icon}</button>
+                          ))}
+                          {fogShape === 'cone' && [30, 60, 90, 120].map(a => (
+                            <button key={a} type="button" style={{ ...toolBtn(coneAngle === a), minWidth: 40, padding: '0 8px' }} onClick={() => setConeAngle(a)}>{a}°</button>
+                          ))}
+                        </span>
+                      )}
                     </>
+                  )}
+                  {mode === 'walls' && (
+                    <span style={subGroup}>
+                      <button type="button" style={toolBtn(!wallDoor && !eraser)} onClick={() => { setWallDoor(false); setEraser(false); }}>🧱 Pared</button>
+                      <button type="button" style={toolBtn(wallDoor && !eraser)} onClick={() => { setWallDoor(true); setEraser(false); }}>🚪 Puerta</button>
+                      <button type="button" style={toolBtn(eraser)} onClick={() => setEraser(e => !e)} title="Borrar paredes (clic encima)">🧽</button>
+                    </span>
                   )}
                 </div>
                 {isDM && (
@@ -540,7 +619,11 @@ function Combat({ ctx }) {
 
               {/* Ficha seleccionada / ayuda */}
               <div style={{ position: 'absolute', left: 10, bottom: 10, right: 90, zIndex: 100, display: 'flex', pointerEvents: 'none' }}>
-                {selected ? (
+                {selectedLight ? (
+                  <LightPanel light={selectedLight} onChange={patch => patchLight(selectedLight.id, patch)}
+                    onDelete={() => { onLightsChange((map.lights || []).filter(l => l.id !== selectedLight.id)); setSelectedLightId(null); }}
+                    onClose={() => setSelectedLightId(null)} />
+                ) : selected ? (
                   <div style={{
                     pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '8px 12px', borderRadius: '14px',
                     background: 'rgba(12,10,20,0.92)', border: `1px solid ${tokenColor(selected)}`, backdropFilter: 'blur(8px)', maxWidth: '100%',
@@ -551,6 +634,14 @@ function Combat({ ctx }) {
                       {isDM && selectedCombatant ? ` · PV ${selectedCombatant.hp}/${selectedCombatant.hpMax}` : ''}
                       {selected.defeated ? ' · derrotado' : ''}
                     </span>
+                    {canEditToken(selected) ? (
+                      <MovementField token={selected} unit={map.grid?.unitLabel} onSave={v => patchToken(selected.id, { movement: v })} />
+                    ) : selected.movement > 0 && (
+                      <span style={{ color: '#9ca3af', fontSize: '12px' }}>🏃 {selected.movement} {map.grid?.unitLabel || ''}</span>
+                    )}
+                    {canEditToken(selected) && map.fog?.enabled && (
+                      <TokenLightControls light={selected.light} onChange={light => patchToken(selected.id, { light })} />
+                    )}
                     {isDM && (
                       <>
                         <span style={{ display: 'inline-flex', gap: '4px' }}>
@@ -569,10 +660,21 @@ function Combat({ ctx }) {
                   </div>
                 ) : (
                   <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: '11.5px', padding: '6px 10px', borderRadius: '10px', background: 'rgba(12,10,20,0.6)' }}>
-                    {mode === 'move' && (isDM ? 'Arrastra cualquier ficha · mantén pulsado para señalar' : myToken ? 'Arrastra tu ficha · mantén pulsado para señalar' : 'Mantén pulsado para señalar')}
-                    {mode === 'ruler' && 'Arrastra para medir'}
-                    {mode === 'ping' && 'Toca para que todos lo vean'}
-                    {mode === 'fog' && (fogTool === 'reveal' ? 'Arrastra para descubrir una zona' : 'Arrastra sobre una zona descubierta para taparla')}
+                    {notice || (
+                      <>
+                        {mode === 'move' && (isDM ? 'Arrastra cualquier ficha · Ctrl+clic o mantén pulsado para señalar' : myToken ? 'Arrastra tu ficha · Ctrl+clic o mantén pulsado para señalar' : 'Ctrl+clic o mantén pulsado para señalar')}
+                        {mode === 'ruler' && 'Arrastra para medir (desde una ficha: acciones con su movimiento)'}
+                        {mode === 'ping' && 'Toca para que todos lo vean'}
+                        {mode === 'fog' && (eraser ? 'Toca dentro de una forma para quitarla'
+                          : fogShape === 'poly' ? 'Toca cada esquina · doble clic, Intro o tocar el primer punto para cerrar'
+                            : fogShape === 'cone' ? 'Arrastra desde el vértice hacia donde mira el cono'
+                              : `Arrastra para ${fogOp === 'reveal' ? 'revelar' : 'tapar'} una zona`)}
+                        {mode === 'walls' && (eraser ? 'Toca una pared o puerta para quitarla'
+                          : wallDoor ? 'Toca los dos extremos de la puerta · clic en 🚪 para abrirla o cerrarla'
+                            : 'Toca para ir poniendo esquinas · doble clic o Esc para terminar')}
+                        {mode === 'lights' && 'Toca para poner una luz · arrastra una luz para moverla'}
+                      </>
+                    )}
                   </div>
                 )}
               </div>
