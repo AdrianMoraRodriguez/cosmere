@@ -1,4 +1,4 @@
-import { apiHandler, HttpError, requireMember, requireString, db, check } from '../../../../lib/api';
+import { ANY_PLAYER, apiHandler, HttpError, requireMember, requireString, db, check } from '../../../../lib/api';
 import { resolveCampaignIcon } from '../../../../lib/wiki';
 import { removePrefix } from '../../../../lib/storage';
 import { publicThemes } from '../../../../lib/themes';
@@ -28,7 +28,15 @@ export default apiHandler({
         themes: publicThemes(campaign.themes, campaign.id),
         sheetTemplate: campaignTemplate(campaign),
       },
-      me: { username: member.username, role: member.role, favorites: check(favorites).map(f => f.slug) },
+      me: {
+        // «Cualquier jugador» se muestra con un nombre legible (con espacio:
+        // no puede coincidir con ningún usuario real).
+        username: member.username === ANY_PLAYER ? 'Cualquier jugador' : member.username,
+        role: member.role,
+        favorites: check(favorites).map(f => f.slug),
+        // En la vista de jugador: a quién se está mirando (null = cualquier jugador).
+        ...(member.viewAs ? { viewAs: { username: member.username === ANY_PLAYER ? null : member.username }, realUsername: member.realUsername } : {}),
+      },
       members,
     });
   },

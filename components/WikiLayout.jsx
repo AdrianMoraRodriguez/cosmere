@@ -39,6 +39,15 @@ function MapIcon() {
   );
 }
 
+function EyeIcon() {
+  return (
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
 function CalendarIcon() {
   return (
     <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -712,6 +721,7 @@ const ICON_MAP = {
   dice:      DiceIcon,
   swords:    SwordsIcon,
   calendar:  CalendarIcon,
+  eye:       EyeIcon,
   map:       MapIcon,
   megaphone: MegaphoneIcon,
   users:     UsersIcon,
@@ -1076,6 +1086,7 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
             />
           )}
           {isDM && <NavButton iconKey="megaphone" label="Enseñar ahora" onClick={() => { setDrawerOpen(false); window.dispatchEvent(new CustomEvent('arcanum:show', { detail: {} })); }} />}
+          {isDM && <NavButton iconKey="eye" label="Ver como jugador" onClick={() => { setDrawerOpen(false); window.dispatchEvent(new CustomEvent('arcanum:view-as')); }} />}
 
           {favoritePages.length > 0 && (
             <>

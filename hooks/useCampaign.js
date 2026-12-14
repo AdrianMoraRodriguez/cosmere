@@ -63,6 +63,8 @@ export function useCampaign(campaignId) {
       members: data.info.members,
       pages: data.pages,
       isDM: data.info.me.role === 'dm',
+      // Vista de jugador: el DM está mirando como { username } (null = cualquiera).
+      viewAs: data.info.me.viewAs || null,
       reload,
     };
   }

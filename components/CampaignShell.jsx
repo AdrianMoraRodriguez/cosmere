@@ -12,6 +12,7 @@ import MessageButton from './MessageButton';
 import Messenger from './Messenger';
 import ShowCenter from './ShowCenter';
 import CombatToast from './CombatToast';
+import ViewAsBar from './ViewAsBar';
 import { Loading, Screen } from './ui';
 import { useCampaign } from '../hooks/useCampaign';
 import { api } from '../lib/client';
@@ -42,20 +43,23 @@ function FloatingTools({ ctx }) {
 
   useEffect(() => {
     let alive = true;
+    if (ctx.viewAs) return undefined;
     const poll = () => api(`/api/campaigns/${encodeURIComponent(campaignId)}/messages`, { redirectOn401: false })
       .then(d => { if (alive) setUnread(d.unread); })
       .catch(() => {});
     poll();
     const t = setInterval(poll, 60000);
     return () => { alive = false; clearInterval(t); };
-  }, [campaignId]);
+  }, [campaignId, ctx.viewAs]);
 
   // En el combate, en el móvil, los botones flotantes taparían los de las tarjetas.
   const onCombat = router.pathname === '/c/[campaign]/combate';
   // El DM tiene ahí el panel de enemigos: los botones flotantes taparían sus tarjetas.
   // En el mapa del mundo, en el móvil, taparían la ficha del lugar.
   const onWorld = router.pathname === '/c/[campaign]/mundo';
-  const hideClass = onCombat ? (ctx.isDM ? 'ft-hide-all' : 'ft-hide-mobile') : onWorld ? 'ft-hide-mobile' : undefined;
+  // En la vista de jugador no hay notas ni mensajes (son personales).
+  const hideClass = ctx.viewAs ? 'ft-hide-all'
+    : onCombat ? (ctx.isDM ? 'ft-hide-all' : 'ft-hide-mobile') : onWorld ? 'ft-hide-mobile' : undefined;
 
   return (
     <>
@@ -74,6 +78,7 @@ function FloatingTools({ ctx }) {
         initialConversation={initialConversation}
       />
       <ShowCenter ctx={ctx} />
+      <ViewAsBar ctx={ctx} />
       <CombatToast campaignId={campaignId} isDM={ctx.isDM} />
     </>
   );
