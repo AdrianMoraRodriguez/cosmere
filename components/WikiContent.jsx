@@ -113,6 +113,90 @@ function transformImages(content, campaignId) {
     });
 }
 
+// ─── Tarjeta de colección (un subíndice dentro de otro índice) ──────────────
+// Se dibuja como un montón de cartas: su portada (o un mosaico con las de lo
+// que contiene), cuántas páginas hay dentro y una flecha de «entrar».
+function Mosaic({ covers, height }) {
+  const img = (src, extra) => (
+    <img key={src} src={src} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', display: 'block', ...extra }} />
+  );
+  const n = covers.length;
+  const grid = n >= 4 ? { gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr' }
+    : n === 3 ? { gridTemplateColumns: '1.3fr 1fr', gridTemplateRows: '1fr 1fr' }
+    : { gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr' };
+  return (
+    <div style={{ display: 'grid', gap: '2px', height, background: 'var(--border-card)', ...grid }}>
+      {covers.slice(0, 4).map((src, i) => (
+        <div key={src} style={{ overflow: 'hidden', minHeight: 0, ...(n === 3 && i === 0 ? { gridRow: '1 / span 2' } : {}) }}>{img(src)}</div>
+      ))}
+    </div>
+  );
+}
+
+function CollectionCard({ href, children, page, spoilers, isPrivate }) {
+  const own = page.image;
+  const covers = page.collection?.covers || [];
+  const count = page.collection?.count || 0;
+  const H = 190;
+  const layer = (inset, top, opacity) => (
+    <div aria-hidden="true" style={{
+      position: 'absolute', left: inset, right: inset, top, height: '20px', borderRadius: '10px 10px 0 0',
+      background: 'linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-card)', border: '1px solid var(--accent-dim, var(--border-card))',
+      borderBottom: 'none', opacity, boxShadow: '0 -2px 8px rgba(0,0,0,0.3)',
+    }} />
+  );
+  return (
+    <Link href={href} className="collection-card" style={{ textDecoration: 'none', display: 'block', position: 'relative', height: '100%' }}>
+      {layer('18px', '-12px', 0.45)}
+      {layer('9px', '-6px', 0.8)}
+      <div className="collection-card-body" style={{
+        position: 'relative', background: 'var(--bg-card)', border: '1px solid var(--accent-dim, var(--border-card))',
+        borderRadius: '10px', overflow: 'hidden', height: '100%', boxSizing: 'border-box', transition: 'border-color 0.2s, transform 0.2s',
+        boxShadow: '0 6px 18px rgba(0,0,0,0.35)',
+      }}>
+        <div style={{ position: 'relative', height: `${H}px` }}>
+          {own ? (
+            <img src={own} alt={String(children)} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', display: 'block' }} />
+          ) : covers.length >= 2 ? (
+            <Mosaic covers={covers} height={`${H}px`} />
+          ) : covers.length === 1 ? (
+            <img src={covers[0]} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', display: 'block', filter: 'saturate(0.85)' }} />
+          ) : (
+            <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: 'var(--accent-2)', background: 'radial-gradient(circle at 50% 40%, var(--bg-active), var(--bg-card) 70%)' }}>
+              <svg width="54" height="54" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l1.8 2h9a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z" />
+              </svg>
+            </div>
+          )}
+          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(8,7,12,0.85), transparent 45%)', pointerEvents: 'none' }} />
+          <span style={{
+            position: 'absolute', left: '10px', bottom: '9px', display: 'inline-flex', alignItems: 'center', gap: '5px',
+            padding: '3px 9px', borderRadius: '99px', background: 'rgba(8,7,12,0.72)', border: '1px solid rgba(255,255,255,0.18)',
+            color: '#f5f0e6', fontSize: '11px', fontWeight: 700, backdropFilter: 'blur(4px)',
+          }}>
+            <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 7h16M4 12h16M4 17h10" />
+            </svg>
+            {count === 1 ? '1 página' : `${count} páginas`}
+          </span>
+        </div>
+        <div style={{ padding: '10px 12px 12px', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ color: 'var(--text-1)', fontWeight: 700, fontSize: '13.5px', lineHeight: 1.3 }}>{children}</div>
+            {(spoilers || isPrivate) && (
+              <div style={{ display: 'flex', gap: '5px', marginTop: '7px', flexWrap: 'wrap' }}>
+                {spoilers && <span style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.25)', borderRadius: '4px', fontSize: '10px', fontWeight: '600', padding: '1px 6px' }}>Spoilers</span>}
+                {isPrivate && <span style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '4px', fontSize: '10px', fontWeight: '600', padding: '1px 6px' }}>Privado</span>}
+              </div>
+            )}
+          </div>
+          <span className="collection-arrow" aria-hidden="true" style={{ color: 'var(--accent-2)', fontSize: '16px', lineHeight: 1.1, transition: 'transform 0.2s' }}>→</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 // ─── Tarjeta de foto para las páginas índice de personajes ───────────────────
 function PhotoCard({ href, children, imageUrl: src, spoilers, isPrivate }) {
   return (
@@ -229,7 +313,7 @@ export default function WikiContent({ content, pages, campaignId, role, currentP
     .replace(/<\/dm-section>/g, '\n\n</dm-section>\n\n');
 
   // 6. Cuadrícula de fotos si es un índice y alguna página enlazada tiene imagen
-  const isPhotoGridPage = isIndexOrSubindex && resolvedIndexTargets.some(p => p.image);
+  const isPhotoGridPage = isIndexOrSubindex && resolvedIndexTargets.some(p => p.image || p.collection?.covers?.length);
   if (isPhotoGridPage) {
     const SLOT = '\n%%PHOTO_GRID%%\n';
     const collected = [];
@@ -263,6 +347,8 @@ export default function WikiContent({ content, pages, campaignId, role, currentP
           transform: translateY(-2px);
           box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
         }
+        .wiki-content .collection-card:hover .collection-card-body { border-color: var(--accent) !important; transform: translateY(-2px); }
+        .wiki-content .collection-card:hover .collection-arrow { transform: translateX(3px); }
         .wiki-content mark { background: rgba(250, 204, 21, 0.35); color: inherit; padding: 0 2px; border-radius: 3px; }
         .wiki-content .callout {
           border-left: 3px solid var(--callout-color, #60a5fa);
@@ -315,6 +401,13 @@ export default function WikiContent({ content, pages, campaignId, role, currentP
           'index-link': ({ href, children, spoilers, private: isPrivate }) => {
             if (isPhotoGridPage) {
               const linked = pageBySlug.get(slugFromHref(href));
+              if (linked && (linked.is_subindex || linked.is_index) && linked.collection) {
+                return (
+                  <CollectionCard href={href} page={linked} spoilers={spoilers === 'true'} isPrivate={isPrivate === 'true'}>
+                    {children}
+                  </CollectionCard>
+                );
+              }
               return (
                 <PhotoCard href={href} imageUrl={linked?.image} spoilers={spoilers === 'true'} isPrivate={isPrivate === 'true'}>
                   {children}
