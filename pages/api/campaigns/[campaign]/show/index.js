@@ -3,6 +3,7 @@
 //
 //   GET ?since=<fecha>  → lo enseñado a ti desde esa fecha (sin since: solo { now })
 //   GET ?id=<id>        → una cosa concreta (al abrir un aviso)
+//   POST /show/<id>/seen (jugador) → lo ha cerrado: si tenía tiempo, ya no se puede volver a ver
 //   POST (DM) { kind: 'image'|'text'|'page', title?, body?, image?, slug?, to: 'all'|[jugadores] }
 //        image: la ruta que devuelve POST /show/image · imageUrl: enlace https de internet.
 //        Una página oculta se revela a quien se le enseña.
@@ -13,16 +14,26 @@ import { loadPage } from '../../../../../lib/pages';
 import { notify } from '../../../../../lib/notify';
 import { campaignPlayers, openedVisibility } from '../../../../../lib/reveal';
 import { removeImage } from '../../../../../lib/media';
-import { isExpired } from '../../../../../lib/showings';
+import { deadlineFor, isExpired, loadViews } from '../../../../../lib/showings';
 
 const COLUMNS = 'id, kind, title, body, image_path, page_slug, recipients, created_by, created_at, duration_seconds';
 const KEEP_DAYS = 30;
 
 const isFor = (row, member) => member.role === 'dm' || !row.recipients?.length || row.recipients.includes(member.username);
 
-function payload(row, member, pageTitles) {
+// Segundos de cuenta atrás que se le enseñan (sin los márgenes del servidor).
+function remainingFor(row, view, nowMs) {
+  const start = view?.opened_at ? new Date(view.opened_at).getTime() : nowMs;
+  const left = (start + row.duration_seconds * 1000 - nowMs) / 1000;
+  return Math.max(1, Math.min(row.duration_seconds, Math.round(left)));
+}
+
+function payload(row, member, pageTitles, view) {
   const base = `/api/campaigns/${encodeURIComponent(member.campaignId)}/show/${row.id}`;
-  const expired = member.role !== 'dm' && isExpired(row);
+  const isDM = member.role === 'dm';
+  const nowMs = Date.now();
+  const expired = !isDM && isExpired(row, nowMs, view);
+  const end = !isDM ? deadlineFor(row, view) : null;
   return {
     id: row.id,
     kind: row.kind,
@@ -31,13 +42,20 @@ function payload(row, member, pageTitles) {
     from: row.created_by,
     createdAt: row.created_at,
     duration: row.duration_seconds || null,
+    // Segundos que le quedan a este jugador (con duración). La cuenta atrás
+    // sale de aquí: reabrirlo no la reinicia.
+    remaining: end !== null && !expired ? remainingFor(row, view, nowMs) : null,
     expired,
+    // Ya lo abrió y lo cerró (o se le acabó el tiempo después de abrirlo).
+    alreadySeen: expired && Boolean(view?.opened_at),
     imageUrl: row.image_path && !expired ? `${base}/image` : null,
     page: row.page_slug ? { slug: row.page_slug, title: pageTitles[row.page_slug] || row.title, href: wikiHref(member.campaignId, row.page_slug) } : null,
   };
 }
 
 // Solo se entregan páginas que el jugador puede ver (por si se ocultaron luego).
+// A un jugador, lo que tiene duración se le apunta como abierto al entregárselo
+// (desde ahí corre su tiempo). En la vista de jugador del DM no se apunta nada.
 async function visibleItems(rows, member) {
   const slugs = [...new Set(rows.filter(r => r.page_slug).map(r => r.page_slug))];
   const pages = slugs.length
@@ -45,10 +63,24 @@ async function visibleItems(rows, member) {
     : [];
   const bySlug = Object.fromEntries(pages.map(p => [p.slug, p]));
   const titles = Object.fromEntries(pages.map(p => [p.slug, p.title]));
-  return rows
+  const mine = rows
     .filter(r => isFor(r, member))
-    .filter(r => !r.page_slug || (bySlug[r.page_slug] && canViewPage(bySlug[r.page_slug], member)))
-    .map(r => payload(r, member, titles));
+    .filter(r => !r.page_slug || (bySlug[r.page_slug] && canViewPage(bySlug[r.page_slug], member)));
+  let views = new Map();
+  if (member.role !== 'dm') {
+    const timed = mine.filter(r => r.duration_seconds);
+    views = await loadViews(timed.map(r => r.id), member.username);
+    const toOpen = timed.filter(r => !views.has(r.id) && !isExpired(r));
+    if (toOpen.length && !member.viewAs) {
+      const opened_at = new Date().toISOString();
+      check(await db().from('showing_views').upsert(
+        toOpen.map(r => ({ showing_id: r.id, username: member.username, opened_at })),
+        { onConflict: 'showing_id,username', ignoreDuplicates: true },
+      ));
+      views = await loadViews(timed.map(r => r.id), member.username);
+    }
+  }
+  return mine.map(r => payload(r, member, titles, views.get(r.id)));
 }
 
 export default apiHandler({

@@ -291,8 +291,9 @@ function ShowSender({ ctx }) {
 
 function ShowOverlay({ item, onClose, campaignId }) {
   const router = useRouter();
-  // Cuenta atrás: empieza cuando aparece en tu pantalla.
-  const total = item.duration && !item.expired ? item.duration : 0;
+  // Cuenta atrás: la que te queda según el servidor (empezó la primera vez
+  // que lo abriste; reabrirlo no la reinicia).
+  const total = item.duration && !item.expired ? (item.remaining ?? item.duration) : 0;
   const [left, setLeft] = useState(total);
   const [timeUp, setTimeUp] = useState(Boolean(item.expired));
   useEffect(() => {
@@ -359,7 +360,11 @@ function ShowOverlay({ item, onClose, campaignId }) {
           <div style={{ textAlign: 'center', animation: 'arcanum-show-in 0.3s ease-out' }}>
             <div style={{ fontSize: '56px', marginBottom: '8px' }}>⌛</div>
             <div style={{ color: '#fff', fontSize: '22px', fontWeight: 700, fontFamily: 'var(--font-display, inherit)' }}>Se acabó el tiempo</div>
-            {item.expired && <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: '14px', marginTop: '6px' }}>Solo se podía ver durante {item.duration} segundos.</div>}
+            {item.expired && (
+              <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: '14px', marginTop: '6px' }}>
+                {item.alreadySeen ? 'Ya lo viste: solo se podía ver una vez.' : `Solo se podía ver durante ${item.duration} segundos.`}
+              </div>
+            )}
           </div>
         ) : null}
         {!timeUp && item.kind === 'image' && item.imageUrl && (
@@ -442,9 +447,16 @@ function ShowReceiver({ ctx }) {
     router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
   }, [router.query.ensenar]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Al cerrar algo con tiempo, se avisa al servidor: ya no se podrá reabrir.
+  const head = queue[0];
+  const close = useCallback(() => {
+    if (head?.duration && !head.expired && !ctx.viewAs) api(`${base}/${head.id}/seen`, { method: 'POST' }).catch(() => {});
+    setQueue(q => (q[0]?.id === head?.id ? q.slice(1) : q));
+  }, [base, ctx.viewAs, head]);
+
   const current = queue[0];
   if (!current) return null;
-  return <ShowOverlay key={current.id} item={current} campaignId={campaignId} onClose={() => setQueue(q => q.slice(1))} />;
+  return <ShowOverlay key={current.id} item={current} campaignId={campaignId} onClose={close} />;
 }
 
 export default function ShowCenter({ ctx }) {
