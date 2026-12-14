@@ -269,6 +269,12 @@ const WorldBoard = forwardRef(function WorldBoard({
             }}>
               <span style={{ transform: 'rotate(45deg)', fontSize: '16px', lineHeight: 1 }}>{pin.icon || '📍'}</span>
             </div>
+            {pin.targetMap && (
+              <span title={`Lleva a «${pin.targetMap.name}»`} style={{
+                position: 'absolute', top: -6, right: -10, width: 18, height: 18, borderRadius: '50%', display: 'grid', placeItems: 'center',
+                fontSize: '10px', background: '#0b0a10', border: '1.5px solid #f3c969', boxShadow: '0 2px 6px rgba(0,0,0,0.6)',
+              }}>🗺️</span>
+            )}
             {(showLabels || sel) && (
               <div style={{
                 marginTop: 6, padding: '2px 8px', borderRadius: 6, background: 'rgba(8,7,12,0.82)', color: '#f5f0e6',

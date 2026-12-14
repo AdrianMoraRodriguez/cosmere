@@ -63,7 +63,7 @@ function VisibilityPicker({ ctx, value, allowed, onChange }) {
 
 // ── Crear / editar chincheta (DM) ───────────────────────────────────────────
 
-function PinModal({ open, onClose, ctx, pin, mapVisible, onSave, onDelete }) {
+function PinModal({ open, onClose, ctx, pin, mapVisible, maps = [], currentMapId, onSave, onDelete }) {
   const [f, setF] = useState(null);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -74,6 +74,7 @@ function PinModal({ open, onClose, ctx, pin, mapVisible, onSave, onDelete }) {
     setError(null); setQ('');
     setF({
       label: pin?.label || '', icon: pin?.icon || '📍', color: pin?.color || '', pageSlug: pin?.pageSlug || '',
+      targetMapId: pin?.targetMap?.id || '',
       note: pin?.note || '', hidden: pin?.hidden ?? false, notify: true,
     });
   }, [open, pin]);
@@ -120,6 +121,27 @@ function PinModal({ open, onClose, ctx, pin, mapVisible, onSave, onDelete }) {
             </>
           )}
         </div>
+
+        {maps.some(m => m.id !== currentMapId) && (
+          <div>
+            <Label hint="opcional">Lleva a otro mapa</Label>
+            <select value={f.targetMapId} onChange={e => {
+              const t = maps.find(m => m.id === e.target.value);
+              set({ targetMapId: e.target.value, label: f.label || t?.name || '', icon: e.target.value && f.icon === '📍' ? '🗺️' : f.icon });
+            }} style={{
+              width: '100%', background: 'var(--bg-input)', border: '1px solid var(--border-input)', borderRadius: '8px',
+              padding: '9px 10px', color: 'var(--text-1)', fontSize: '14px', fontFamily: 'inherit',
+            }}>
+              <option value="">— Ninguno —</option>
+              {maps.filter(m => m.id !== currentMapId).map(m => (
+                <option key={m.id} value={m.id}>{m.name}{m.visibility === 'dm' ? ' (solo DM)' : ''}</option>
+              ))}
+            </select>
+            {f.targetMapId && maps.find(m => m.id === f.targetMapId)?.visibility === 'dm' && (
+              <div style={{ color: '#fbbf24', fontSize: '12px', marginTop: '4px' }}>Ese mapa aún es solo tuyo: los jugadores verán el lugar, pero no podrán entrar hasta que lo compartas.</div>
+            )}
+          </div>
+        )}
 
         <div>
           <Label>Icono</Label>
@@ -396,6 +418,18 @@ function World({ ctx }) {
 
   useEffect(() => { setSelected(null); setSettings(false); setMode('view'); loadMap(mapId); }, [mapId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // La dirección refleja el mapa abierto (para recargar o compartir el enlace).
+  useEffect(() => {
+    if (!router.isReady || !mapId || router.query.mapa === mapId) return;
+    router.replace({ pathname: router.pathname, query: { campaign: campaignId, mapa: mapId } }, undefined, { shallow: true, scroll: false });
+  }, [mapId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ir a otro mapa (y, si se dice, centrar en uno de sus lugares).
+  const goToMap = (id, pinId = null) => {
+    focusPin.current = pinId;
+    if (id === mapId) loadMap(id); else setMapId(id);
+  };
+
   // Cambios del DM en tiempo real (y cada 30 s por si acaso).
   const mapIdRef = useRef(mapId);
   mapIdRef.current = mapId;
@@ -548,6 +582,11 @@ function World({ ctx }) {
           {map && (
             <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'flex-start', pointerEvents: 'none', zIndex: 50 }}>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', pointerEvents: 'auto' }}>
+                {(data?.parents || []).slice(0, 2).map(p => (
+                  <button key={p.pinId} type="button" style={{ ...toolBtn(false), maxWidth: '220px' }} onClick={() => goToMap(p.mapId, p.pinId)} title={`Volver a «${p.mapName}» (${p.label})`}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>⬆ {p.mapName}</span>
+                  </button>
+                ))}
                 {map.imageUrl && (
                   <>
                     <button type="button" style={toolBtn(listOpen)} onClick={() => setListOpen(o => !o)} title="Lista de lugares">📋 <span className="ft-hide-mobile">Lugares</span></button>
@@ -636,9 +675,12 @@ function World({ ctx }) {
               </div>
               {pin.note && <div style={{ color: 'var(--text-3)', fontSize: '13.5px', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{pin.note}</div>}
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {pin.targetMap && (
+                  <Button size="sm" variant="primary" onClick={() => goToMap(pin.targetMap.id)}>🗺️ Entrar en «{pin.targetMap.name}»</Button>
+                )}
                 {pin.pageSlug && pageOf(pin.pageSlug) && (
                   <Link href={wikiHref(campaignId, pin.pageSlug)} style={{ textDecoration: 'none' }}>
-                    <Button size="sm" variant="primary">📄 {pageOf(pin.pageSlug).title}</Button>
+                    <Button size="sm" variant={pin.targetMap ? undefined : 'primary'}>📄 {pageOf(pin.pageSlug).title}</Button>
                   </Link>
                 )}
                 {isDM && (
@@ -673,6 +715,7 @@ function World({ ctx }) {
         onCreated={async id => { await loadMaps(); setMapId(id); setSettings(false); }} />
       <PinModal
         open={!!pinModal} onClose={() => setPinModal(null)} ctx={ctx} pin={pinModal?.pin || null} mapVisible={mapVisible}
+        maps={maps} currentMapId={mapId}
         onSave={f => (pinModal.pin ? savePin(f, pinModal.pin.id) : savePin({ ...f, x: pinModal.x, y: pinModal.y }))}
         onDelete={() => deletePin(pinModal.pin.id)}
       />

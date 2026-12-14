@@ -27,7 +27,7 @@ export default apiHandler({
       db().from('encounters').select('name, combatants, updated_at').eq('campaign_id', id).order('updated_at', { ascending: false }),
       db().from('game_sessions').select('id, number, title, status, scheduled_at, duration_min, location, summary, dm_notes, page_slugs').eq('campaign_id', id).order('created_at', { ascending: true }),
       db().from('world_maps').select('id, name, description, image_path, visibility, allowed_users, party, route').eq('campaign_id', id).order('sort_order', { ascending: true }),
-      db().from('world_pins').select('map_id, x, y, label, icon, color, page_slug, note, hidden').eq('campaign_id', id),
+      db().from('world_pins').select('map_id, x, y, label, icon, color, page_slug, target_map_id, note, hidden').eq('campaign_id', id),
     ]);
     const c = check(campaign);
 

@@ -52,10 +52,10 @@ export default function IndexAppearanceModal({ open, onClose, ctx, page, onSaved
 
   const upload = async file => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) { setError('Tiene que ser una imagen (PNG, JPG, WebP o GIF).'); return; }
+    if (!file.type.startsWith('image/') && !/\.svg$/i.test(file.name || '')) { setError('Tiene que ser una imagen (SVG, PNG, JPG, WebP o GIF).'); return; }
     setBusy(true); setError(null);
     try {
-      const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
       const named = file.name && /\.[a-z0-9]+$/i.test(file.name) ? file : new File([file], `icono.${ext}`, { type: file.type });
       const d = await api(`${base}&tint=${tint ? 1 : 0}`, { method: 'POST', file: named });
       setImage(d.appearance.icon);
@@ -153,17 +153,17 @@ export default function IndexAppearanceModal({ open, onClose, ctx, page, onSaved
 
         {kind === 'image' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={e => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+            <input ref={fileRef} type="file" accept="image/svg+xml,.svg,image/png,image/jpeg,image/webp,image/gif" hidden onChange={e => { upload(e.target.files?.[0]); e.target.value = ''; }} />
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
               <Button onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? 'Subiendo…' : image ? '🖼️ Cambiar imagen' : '🖼️ Subir imagen'}</Button>
-              <span style={{ color: 'var(--text-6)', fontSize: '12.5px' }}>o pégala con Ctrl+V</span>
+              <span style={{ color: 'var(--text-6)', fontSize: '12.5px' }}>SVG, PNG, JPG… o pégala con Ctrl+V</span>
             </div>
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', color: 'var(--text-2)', fontSize: '14px', cursor: 'pointer' }}>
               <input type="checkbox" checked={tint} onChange={e => setTint(e.target.checked)} style={{ width: 18, height: 18, marginTop: 2, accentColor: 'var(--accent)' }} />
               <span>
                 Teñir con el color del tema
                 <span style={{ display: 'block', color: 'var(--text-6)', fontSize: '12.5px', marginTop: '2px' }}>
-                  Para glifos o siluetas sobre fondo transparente (PNG): se verá del mismo color que el resto de iconos. Quítalo para mostrar la imagen con sus colores.
+                  Para glifos o siluetas (SVG, o PNG con fondo transparente): se verá del mismo color que el resto de iconos. Quítalo para mostrar la imagen con sus colores.
                 </span>
               </span>
             </label>

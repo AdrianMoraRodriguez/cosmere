@@ -10,7 +10,7 @@ import { removeImage } from '../../../../../../lib/media';
 import { broadcast } from '../../../../../../lib/liveServer';
 import { notify } from '../../../../../../lib/notify';
 import {
-  MAX_ROUTE, PIN_COLUMNS, normalizeParty, normalizeRoute, parseVisibility, pinPayload, requireWorld, viewableSlugs,
+  MAX_ROUTE, PIN_COLUMNS, normalizeParty, normalizeRoute, parseVisibility, pinPayload, requireWorld, viewableSlugs, viewableWorlds,
   worldAudience, worldPayload,
 } from '../../../../../../lib/world';
 
@@ -23,8 +23,15 @@ export default apiHandler({
     let pins = check(await db().from('world_pins').select(PIN_COLUMNS).eq('map_id', map.id).order('created_at', { ascending: true }));
     if (member.role !== 'dm') pins = pins.filter(p => !p.hidden);
     const pages = await viewableSlugs(member, pins.map(p => p.page_slug));
+    const worlds = await viewableWorlds(member);
+    // Lugares de otros mapas que llevan a este (para el botón de «subir»).
+    const parents = check(
+      await db().from('world_pins').select('id, map_id, label, hidden').eq('campaign_id', member.campaignId).eq('target_map_id', map.id)
+    )
+      .filter(p => worlds.has(p.map_id) && p.map_id !== map.id && (member.role === 'dm' || !p.hidden))
+      .map(p => ({ mapId: p.map_id, mapName: worlds.get(p.map_id).name, pinId: p.id, label: p.label }));
     res.setHeader('Cache-Control', 'private, no-store');
-    res.status(200).json({ map: worldPayload(map, member), pins: pins.map(p => pinPayload(p, member, pages)) });
+    res.status(200).json({ map: worldPayload(map, member), pins: pins.map(p => pinPayload(p, member, pages, worlds)), parents });
   },
 
   PATCH: async (req, res) => {
