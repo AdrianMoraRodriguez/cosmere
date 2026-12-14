@@ -907,6 +907,19 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
   const mainPages = indexPages.filter(isMainIndexPage);
   const morePages = indexPages.filter(p => !isMainIndexPage(p));
   const conflicts = isDM ? pages.filter(p => p.conflict) : [];
+  const path0 = router.asPath.split(/[?#]/)[0];
+  const combatItem = (
+    <NavItem
+      href={`${base}/combate`} iconKey="swords" label="Combate" active={path0 === `${base}/combate`}
+      badge={live.activeMapId ? (
+        <span title="Hay un combate en curso" style={{
+          fontSize: '10px', fontWeight: 800, letterSpacing: '0.04em', padding: '2px 7px', borderRadius: '99px',
+          background: 'rgba(239,68,68,0.18)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.45)',
+          animation: 'arcanum-pulse 1.6s ease-in-out infinite',
+        }}>EN CURSO</span>
+      ) : null}
+    />
+  );
 
   // ── Búsqueda ────────────────────────────────────────────────────────────────
   const [localQuery, setLocalQuery] = useState(searchTerm || '');
@@ -1062,31 +1075,29 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
         <nav style={{ flex: 1, overflowY: 'auto', padding: '6px 8px 16px' }}>
           <SectionLabel>Inicio</SectionLabel>
           <NavItem href={`${base}/wiki`} iconKey="home" label="Todas las páginas" active={isWikiHome} />
-          <NavItem href={`${base}/fichas`} iconKey="person" label="Fichas de personaje" active={path.startsWith(`${base}/fichas`)} />
           {isDM && (
             <div className="wl-show-mobile">
               <NavItem href={`${base}/nueva`} iconKey="page" label="Nueva página" active={path === `${base}/nueva`} />
             </div>
           )}
+
+          <SectionLabel>Campaña</SectionLabel>
+          <NavItem href={`${base}/fichas`} iconKey="person" label="Fichas de personaje" active={path.startsWith(`${base}/fichas`)} />
           <NavItem href={`${base}/sesiones`} iconKey="calendar" label="Sesiones" active={path.startsWith(`${base}/sesiones`)} />
           <NavItem href={`${base}/mundo`} iconKey="map" label="Mapa del mundo" active={path === `${base}/mundo`} />
           <NavItem href={`${base}/cronologia`} iconKey="timeline" label="Cronología" active={path === `${base}/cronologia`} />
           <NavItem href={`${base}/grafo`} iconKey="graph" label="Grafo" active={path === `${base}/grafo`} />
-          <NavItem href={`${base}/tablas`} iconKey="dice" label={isDM ? 'Herramientas del DM' : 'Tablas aleatorias'} active={path === `${base}/tablas`} />
-          {(isDM || live.activeMapId) && (
-            <NavItem
-              href={`${base}/combate`} iconKey="swords" label="Combate" active={path === `${base}/combate`}
-              badge={live.activeMapId ? (
-                <span title="Hay un combate en curso" style={{
-                  fontSize: '10px', fontWeight: 800, letterSpacing: '0.04em', padding: '2px 7px', borderRadius: '99px',
-                  background: 'rgba(239,68,68,0.18)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.45)',
-                  animation: 'arcanum-pulse 1.6s ease-in-out infinite',
-                }}>EN CURSO</span>
-              ) : null}
-            />
+          {!isDM && <NavItem href={`${base}/tablas`} iconKey="dice" label="Tablas aleatorias" active={path === `${base}/tablas`} />}
+          {!isDM && live.activeMapId && combatItem}
+
+          {isDM && (
+            <>
+              <SectionLabel>Dirección</SectionLabel>
+              <NavItem href={`${base}/tablas`} iconKey="dice" label="Herramientas del DM" active={path === `${base}/tablas`} />
+              {combatItem}
+              <NavButton iconKey="megaphone" label="Enseñar ahora" onClick={() => { setDrawerOpen(false); window.dispatchEvent(new CustomEvent('arcanum:show', { detail: {} })); }} />
+            </>
           )}
-          {isDM && <NavButton iconKey="megaphone" label="Enseñar ahora" onClick={() => { setDrawerOpen(false); window.dispatchEvent(new CustomEvent('arcanum:show', { detail: {} })); }} />}
-          {isDM && <NavButton iconKey="eye" label="Ver como jugador" onClick={() => { setDrawerOpen(false); window.dispatchEvent(new CustomEvent('arcanum:view-as')); }} />}
 
           {favoritePages.length > 0 && (
             <>
@@ -1424,7 +1435,15 @@ export default function WikiLayout({ campaign, me, members = [], pages = [], chi
             )}
           </div>
 
-          <UserMenu username={me.username} subtitle={isDM ? 'Dungeon Master' : 'Jugador'} avatarUrl={members.find(m => m.username === me.username)?.avatarUrl} />
+          <UserMenu
+            username={me.username}
+            subtitle={me.viewAs ? 'Vista de jugador' : isDM ? 'Dungeon Master' : 'Jugador'}
+            avatarUrl={members.find(m => m.username === me.username)?.avatarUrl}
+            extraItems={isDM || me.viewAs ? [{
+              label: me.viewAs ? '👁️ Cambiar de jugador' : '👁️ Ver como jugador',
+              onClick: () => window.dispatchEvent(new CustomEvent('arcanum:view-as')),
+            }] : []}
+          />
         </header>
 
         {/* Main scrollable content */}

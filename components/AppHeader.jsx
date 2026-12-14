@@ -7,7 +7,8 @@ import NotificationBell from './NotificationBell';
 import { BRAND, Emblem } from './brand/Brand';
 import { logout } from '../lib/client';
 
-export function UserMenu({ username, subtitle, avatarUrl = null }) {
+// extraItems: [{ label, onClick }] (p. ej. «Ver como jugador», dentro de una campaña).
+export function UserMenu({ username, subtitle, avatarUrl = null, extraItems = [] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -44,6 +45,12 @@ export function UserMenu({ username, subtitle, avatarUrl = null }) {
           background: 'var(--bg-panel)', backdropFilter: 'blur(20px)', border: '1px solid var(--border)',
           borderRadius: '10px', boxShadow: '0 16px 48px rgba(0,0,0,0.5)', zIndex: 300,
         }}>
+          {extraItems.map(x => (
+            <button key={x.label} type="button" style={item} onMouseEnter={hover} onMouseLeave={unhover} onClick={() => { setOpen(false); x.onClick(); }}>
+              {x.label}
+            </button>
+          ))}
+          {extraItems.length > 0 && <div style={{ height: 1, background: 'var(--border)', margin: '4px 6px' }} />}
           <Link href="/campaigns" style={item} onMouseEnter={hover} onMouseLeave={unhover}>🗺️ Mis campañas</Link>
           <Link href="/cuenta" style={item} onMouseEnter={hover} onMouseLeave={unhover}>⚙️ Mi cuenta</Link>
           <button style={{ ...item, color: '#fca5a5' }} onMouseEnter={hover} onMouseLeave={unhover} onClick={logout}>
