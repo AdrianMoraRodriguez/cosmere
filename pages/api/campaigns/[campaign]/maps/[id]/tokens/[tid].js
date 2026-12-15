@@ -6,7 +6,7 @@
 //   DELETE (DM)   (si es un enemigo del combate, también sale del combate)
 
 import { apiHandler, HttpError, requireMember, db, check } from '../../../../../../../lib/api';
-import { TOKEN_COLUMNS, loadTokens, mapVision, normalizeFog, playersSee, requireMap, sanitizeTokenInput, tokenPayload } from '../../../../../../../lib/maps';
+import { TOKEN_COLUMNS, loadTokens, mapVision, normalizeFog, playersSee, requireMap, visionFor, sanitizeTokenInput, tokenPayload } from '../../../../../../../lib/maps';
 import { broadcast } from '../../../../../../../lib/liveServer';
 
 async function requireToken(map, tid) {
@@ -26,7 +26,7 @@ export default apiHandler({
     if (!dm) {
       // Lo que el jugador no ve no existe para él.
       const before = fogOn ? await mapVision(map, await loadTokens(map.id)) : null;
-      if (!playersSee(token, before)) throw new HttpError(404, 'Ficha no encontrada');
+      if (!playersSee(token, visionFor(before, member))) throw new HttpError(404, 'Ficha no encontrada');
       if (token.kind !== 'pc' || token.owner !== member.username) throw new HttpError(403, 'Solo puedes mover tu ficha');
     }
     const fields = sanitizeTokenInput(req.body || {}, { dm });

@@ -131,6 +131,19 @@ function Slider({ value, min, max, step = 1, onChange }) {
 
 // ── Ajustes del mapa (DM) ────────────────────────────────────────────────────
 
+const segBtn = on => ({
+  flex: '1 1 auto', padding: '7px 10px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+  border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`,
+  background: on ? 'color-mix(in srgb, var(--accent) 18%, transparent)' : 'var(--bg-2, transparent)',
+  color: on ? 'var(--text-1)' : 'var(--text-3)',
+});
+
+export const PING_MODES = [
+  ['on', '📍', 'Normales', 'Señalan donde tocan'],
+  ['fuzzy', '🎲', 'Imprecisas', 'Caen al azar dentro de un radio'],
+  ['off', '🚫', 'Desactivadas', 'No pueden señalar'],
+];
+
 export function MapSettings({ open, onClose, campaignId, map, onPatch, onUploaded }) {
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -218,6 +231,18 @@ export function MapSettings({ open, onClose, campaignId, map, onPatch, onUploade
               <Slider value={map.fog.pcVision} min={0} max={30} step={0.5} onChange={v => onPatch({ fog: { ...map.fog, pcVision: Math.max(0, v) } })} />
             </Row>
             <div style={{ color: 'var(--text-6)', fontSize: '12px', marginTop: '-6px' }}>0 = ven hasta donde les dejen las paredes (exteriores de día).</div>
+            <div>
+              <div style={{ color: 'var(--text-3)', fontSize: '13px', marginBottom: '6px' }}>Visión del grupo</div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button type="button" style={segBtn(map.fog.shared !== false)} onClick={() => onPatch({ fog: { ...map.fog, shared: true } })}>👥 Compartida</button>
+                <button type="button" style={segBtn(map.fog.shared === false)} onClick={() => onPatch({ fog: { ...map.fog, shared: false } })}>👤 Individual</button>
+              </div>
+              <div style={{ color: 'var(--text-6)', fontSize: '12px', marginTop: '6px', lineHeight: 1.5 }}>
+                {map.fog.shared === false
+                  ? 'Cada jugador ve solo lo que ve su PJ (y recuerda solo lo que él ha explorado). Las fichas de los otros PJ se siguen viendo.'
+                  : 'Todos ven lo que ve cualquiera de los PJ.'}
+              </div>
+            </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-2)', fontSize: '14px', cursor: 'pointer' }}>
               <input type="checkbox" checked={map.fog.explore} onChange={e => onPatch({ fog: { ...map.fog, explore: e.target.checked } })} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
               Recordar lo explorado (se ve en penumbra)
@@ -233,6 +258,23 @@ export function MapSettings({ open, onClose, campaignId, map, onPatch, onUploade
             </div>
           </>
         )}
+      </div>
+
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ color: 'var(--text-1)', fontWeight: 600 }}>Señales de los jugadores</div>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {PING_MODES.map(([k, icon, label]) => (
+            <button key={k} type="button" style={segBtn((map.pings?.mode || 'on') === k)} onClick={() => onPatch({ pings: { mode: k } })}>{icon} {label}</button>
+          ))}
+        </div>
+        {map.pings?.mode === 'fuzzy' && (
+          <Row label={`Margen: ${map.pings.radius} ${map.pings.radius === 1 ? 'casilla' : 'casillas'}`}>
+            <Slider value={map.pings.radius} min={0.5} max={15} step={0.5} onChange={v => onPatch({ pings: { radius: v } })} />
+          </Row>
+        )}
+        <div style={{ color: 'var(--text-6)', fontSize: '12px', lineHeight: 1.5, marginTop: '-2px' }}>
+          {PING_MODES.find(([k]) => k === (map.pings?.mode || 'on'))[3]}. Tú siempre señalas con precisión.
+        </div>
       </div>
 
       <ErrorText>{error}</ErrorText>

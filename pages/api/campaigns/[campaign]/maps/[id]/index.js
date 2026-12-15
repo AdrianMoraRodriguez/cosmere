@@ -1,11 +1,11 @@
 // Un mapa de combate con sus fichas.
 //   GET                → { map, tokens, active }
-//   PATCH (DM) { name?, grid?, fog?, walls?, lights?, size?, resetExplored?, imageUrl? }
+//   PATCH (DM) { name?, grid?, fog?, walls?, lights?, size?, resetExplored?, pings?, imageUrl? }
 //   DELETE (DM)  → borra el mapa y su combate
 
 import { apiHandler, HttpError, requireMember, db, check } from '../../../../../../lib/api';
 import {
-  MAP_COLUMNS, loadTokens, mapPayload, mapVision, normalizeFog, normalizeGrid, normalizeLights, normalizeSize, normalizeWalls,
+  MAP_COLUMNS, loadTokens, mapPayload, mapVision, normalizeFog, normalizeGrid, normalizeLights, normalizePings, normalizeSize, normalizeWalls,
   releaseMapImage, requireMap, visibleTokens,
 } from '../../../../../../lib/maps';
 import { broadcast } from '../../../../../../lib/liveServer';
@@ -41,6 +41,7 @@ export default apiHandler({
     if (b.walls !== undefined) update.walls = normalizeWalls(b.walls);
     if (b.lights !== undefined) update.lights = normalizeLights(b.lights);
     if (b.size !== undefined) { const size = normalizeSize(b.size); if (size) update.size = size; }
+    if (b.pings !== undefined) update.pings = normalizePings(b.pings, map.pings);
     if (b.resetExplored === true) update.explored = null;
     if (b.imageUrl !== undefined) {
       const url = String(b.imageUrl || '').trim();

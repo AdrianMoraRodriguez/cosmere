@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import CampaignShell from '../../../components/CampaignShell';
 import MapBoard, { tokenColor } from '../../../components/map/MapBoard';
 import {
-  LightPanel, MapSettings, MovementField, NewTokenModal, PING_COOLDOWN_MS, PING_MS, POLL_MS, TokenLightControls, namedImage, subGroup, toolBtn,
+  LightPanel, MapSettings, MovementField, NewTokenModal, PING_COOLDOWN_MS, PING_MODES, PING_MS, POLL_MS, TokenLightControls, namedImage, subGroup, toolBtn,
 } from '../../../components/map/MapTools';
 import { AddEnemiesModal, CONDITIONS, CombatantCard, EditCombatantModal, chip, uid } from '../../../components/combat/Enemies';
 import { Button, ErrorText, Input, Label, Loading, Modal } from '../../../components/ui';
@@ -178,6 +178,8 @@ function Combat({ ctx }) {
   const addPing = useCallback(p => {
     // Cada jugador, como mucho una señal cada ~3 s (aunque su app no lo respete).
     if (p.user && !p.dm) {
+      // Si el DM ha quitado las señales, las de los jugadores no se muestran.
+      if (mapRef.current?.pings?.mode === 'off') return;
       const now = Date.now();
       if (now - (pingFrom.current.get(p.user) || 0) < PING_COOLDOWN_MS - 500) return;
       pingFrom.current.set(p.user, now);
@@ -316,8 +318,8 @@ function Combat({ ctx }) {
 
   const patchMap = useCallback(patch => {
     const { resetExplored, ...visible } = patch;
-    setMap(m => (m ? { ...m, ...visible, grid: patch.grid ? { ...m.grid, ...patch.grid } : m.grid, fog: patch.fog ? { ...m.fog, ...patch.fog } : m.fog, ...(resetExplored ? { explored: null } : {}) } : m));
-    pendingPatch.current = { ...pendingPatch.current, ...patch };
+    setMap(m => (m ? { ...m, ...visible, grid: patch.grid ? { ...m.grid, ...patch.grid } : m.grid, fog: patch.fog ? { ...m.fog, ...patch.fog } : m.fog, pings: patch.pings ? { ...m.pings, ...patch.pings } : m.pings, ...(resetExplored ? { explored: null } : {}) } : m));
+    pendingPatch.current = { ...pendingPatch.current, ...patch, ...(patch.pings ? { pings: { ...pendingPatch.current.pings, ...patch.pings } } : {}) };
     clearTimeout(patchTimer.current);
     return new Promise(resolve => {
       patchTimer.current = setTimeout(async () => {
@@ -381,8 +383,15 @@ function Combat({ ctx }) {
     sendLive('drag', { mapId: map.id, id, x, y });
   };
 
+  const pingMode = map?.pings?.mode || 'on';
+  useEffect(() => { if (!isDM && pingMode === 'off' && mode === 'ping') setMode('move'); }, [isDM, pingMode, mode]);
   const ping = (x, y) => {
     const now = Date.now();
+    if (!isDM && pingMode === 'off') {
+      setNotice('El DM ha desactivado las señales');
+      setTimeout(() => setNotice(null), 1500);
+      return;
+    }
     if (!isDM && now - lastPing.current < PING_COOLDOWN_MS) {
       const left = Math.ceil((PING_COOLDOWN_MS - (now - lastPing.current)) / 1000);
       setNotice(`Espera ${left} s para volver a señalar`);
@@ -390,6 +399,13 @@ function Combat({ ctx }) {
       return;
     }
     lastPing.current = now;
+    // Señales imprecisas: caen en un punto al azar dentro del margen.
+    if (!isDM && pingMode === 'fuzzy') {
+      const R = (map.pings.radius || 3) * (map.grid?.size || 70);
+      const r = R * Math.sqrt(Math.random());
+      const a = Math.random() * Math.PI * 2;
+      x += Math.cos(a) * r; y += Math.sin(a) * r;
+    }
     const p = { mapId: map.id, x, y, user: me, dm: isDM, by: isDM ? 'DM' : (tokens.find(t => t.owner === me)?.label || me), color: isDM ? '#f87171' : '#fbbf24' };
     addPing(p);
     sendLive('ping', p);
@@ -451,10 +467,12 @@ function Combat({ ctx }) {
   const showMap = !isDM || wide || tab === 'map';
   const showPanel = isDM && encounter && (wide || tab === 'enemies');
 
+  const pingHint = isDM || pingMode === 'on' ? ' · Ctrl+clic o mantén pulsado para señalar'
+    : pingMode === 'fuzzy' ? ' · Ctrl+clic o mantén pulsado para señalar (imprecisas)' : '';
   const modes = [
     ['move', '✋', 'Mover'],
     ['ruler', '📏', 'Regla'],
-    ['ping', '📍', 'Señalar'],
+    ...(isDM || pingMode !== 'off' ? [['ping', '📍', 'Señalar']] : []),
     ...(isDM && map?.fog?.enabled ? [['fog', '🌫️', 'Niebla'], ['walls', '🧱', 'Paredes'], ['lights', '💡', 'Luces']] : []),
   ];
   const selectedLight = isDM && mode === 'lights' ? (map?.lights || []).find(l => l.id === selectedLightId) : null;
@@ -568,6 +586,7 @@ function Combat({ ctx }) {
                   {modes.map(([k, icon, label]) => (
                     <button key={k} type="button" style={toolBtn(mode === k)} onClick={() => setMode(k)} title={label}>
                       <span>{icon}</span><span className="wl-hide-mobile">{label}</span>
+                      {k === 'ping' && pingMode !== 'on' && <span aria-hidden style={{ fontSize: '11px' }}>{pingMode === 'off' ? '🚫' : '🎲'}</span>}
                     </button>
                   ))}
                   {mode === 'fog' && (
@@ -588,6 +607,17 @@ function Combat({ ctx }) {
                         </span>
                       )}
                     </>
+                  )}
+                  {mode === 'ping' && isDM && (
+                    <span style={subGroup} role="group" aria-label="Señales de los jugadores">
+                      <span style={{ color: 'var(--text-4)', fontSize: '12px', fontWeight: 600, padding: '0 4px 0 6px', alignSelf: 'center' }} className="wl-hide-mobile">Jugadores:</span>
+                      {PING_MODES.map(([k, icon, label, help]) => (
+                        <button key={k} type="button" style={toolBtn(pingMode === k)} onClick={() => patchMap({ pings: { mode: k } })}
+                          title={`${help} · tú siempre señalas con precisión`} aria-label={`Señales ${label.toLowerCase()}`} aria-pressed={pingMode === k}>
+                          <span>{icon}</span><span className="wl-hide-mobile">{label}</span>
+                        </button>
+                      ))}
+                    </span>
                   )}
                   {mode === 'walls' && (
                     <span style={subGroup}>
@@ -662,9 +692,9 @@ function Combat({ ctx }) {
                   <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: '11.5px', padding: '6px 10px', borderRadius: '10px', background: 'rgba(12,10,20,0.6)' }}>
                     {notice || (
                       <>
-                        {mode === 'move' && (isDM ? 'Arrastra cualquier ficha · Ctrl+clic o mantén pulsado para señalar' : myToken ? 'Arrastra tu ficha · Ctrl+clic o mantén pulsado para señalar' : 'Ctrl+clic o mantén pulsado para señalar')}
+                        {mode === 'move' && ((isDM ? 'Arrastra cualquier ficha' : myToken ? 'Arrastra tu ficha' : 'Mira el mapa') + pingHint)}
                         {mode === 'ruler' && 'Arrastra para medir (desde una ficha: acciones con su movimiento)'}
-                        {mode === 'ping' && 'Toca para que todos lo vean'}
+                        {mode === 'ping' && (!isDM && pingMode === 'fuzzy' ? `Toca para señalar: caerá al azar a ±${map.pings.radius} casillas` : 'Toca para que todos lo vean')}
                         {mode === 'fog' && (eraser ? 'Toca dentro de una forma para quitarla'
                           : fogShape === 'poly' ? 'Toca cada esquina · doble clic, Intro o tocar el primer punto para cerrar'
                             : fogShape === 'cone' ? 'Arrastra desde el vértice hacia donde mira el cono'
