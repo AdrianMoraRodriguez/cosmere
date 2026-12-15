@@ -42,7 +42,14 @@ export default apiHandler({
     const row = check(await db().from('encounters')
       .insert({ campaign_id: member.campaignId, name, combatants, created_by: member.username })
       .select('id').single());
-    const map = await createEncounterMap(member.campaignId, row.id, name, srcMap);
+    let map;
+    try {
+      map = await createEncounterMap(member.campaignId, row.id, name, srcMap);
+    } catch (err) {
+      // Sin mapa no hay combate: no dejar uno a medias.
+      await db().from('encounters').delete().eq('id', row.id);
+      throw err;
+    }
     if (combatants.length) await syncEncounterTokens(member.campaignId, row.id, combatants, null, null);
     res.status(201).json({ id: row.id, mapId: map.id });
   },

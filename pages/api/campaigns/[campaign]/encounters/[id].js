@@ -1,5 +1,6 @@
 // Un combate (solo el DM). Sus enemigos son las fichas de su mapa.
 //   GET                                   → { id, name, combatants, mapId, updatedAt }
+//                                           (si no tiene mapa, se le crea)
 //   PUT { name?, combatants?, spawn? }    → guarda y pone/quita/actualiza las fichas
 //                                           (spawn: dónde aparecen las nuevas)
 //   DELETE                                → borra el combate y su mapa
@@ -7,7 +8,7 @@
 import { apiHandler, HttpError, requireMember, db, check } from '../../../../../lib/api';
 import { sanitizeCombatants } from '../../../../../lib/enemies';
 import { broadcast } from '../../../../../lib/liveServer';
-import { releaseMapImage, syncEncounterTokens } from '../../../../../lib/maps';
+import { createEncounterMap, releaseMapImage, syncEncounterTokens } from '../../../../../lib/maps';
 import { removeImage } from '../../../../../lib/media';
 
 export const config = { api: { bodyParser: { sizeLimit: '512kb' } } };
@@ -24,7 +25,14 @@ export default apiHandler({
   GET: async (req, res) => {
     const member = await requireMember(req, req.query.campaign, { dm: true });
     const e = await requireEncounter(member, req.query.id);
-    const map = check(await db().from('battle_maps').select('id').eq('encounter_id', e.id).maybeSingle());
+    let map = check(await db().from('battle_maps').select('id').eq('encounter_id', e.id).maybeSingle());
+    // Un combate siempre tiene mapa. Si se quedó sin él (p. ej. falló al crearlo),
+    // se le hace ahora con sus enemigos.
+    if (!map) {
+      map = await createEncounterMap(member.campaignId, e.id, e.name);
+      const combatants = sanitizeCombatants(e.combatants);
+      if (combatants.length) await syncEncounterTokens(member.campaignId, e.id, combatants, null, null);
+    }
     res.setHeader('Cache-Control', 'private, no-store');
     res.status(200).json({ id: e.id, name: e.name, combatants: sanitizeCombatants(e.combatants), mapId: map?.id || null, updatedAt: e.updated_at });
   },

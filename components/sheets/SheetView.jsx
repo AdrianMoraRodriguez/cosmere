@@ -183,7 +183,118 @@ function Cell({ column, value, canEdit, onSet }) {
   return <input style={{ ...S.input, padding: '5px 8px' }} value={value ?? ''} onChange={e => onSet(e.target.value)} />;
 }
 
+// Tabla como tarjetas desplegables (conjuros, rasgos…): la cabecera lleva la
+// primera columna y las marcadas «en la cabecera»; al abrirla, el resto.
+function CardsField({ field, value, canEdit, canEditRows, onSet }) {
+  const rows = Array.isArray(value) ? value : [];
+  const cols = field.columns || [];
+  const [title, ...rest] = cols;
+  const head = rest.filter(c => c.head);
+  const body = rest.filter(c => !c.head);
+  const [open, setOpen] = useState(() => new Set());
+  const toggle = i => setOpen(o => { const n = new Set(o); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  const setCell = (ri, cid, v) => onSet(rows.map((r, i) => (i === ri ? { ...r, [cid]: v } : r)));
+  const addRow = () => {
+    onSet([...rows, Object.fromEntries(cols.map(c => [c.id, c.type === 'number' ? 0 : c.type === 'checkbox' ? false : '']))]);
+    setOpen(o => new Set(o).add(rows.length));
+  };
+  const removeRow = ri => {
+    if (!confirm(`¿Quitar «${rows[ri]?.[title.id] || 'esta fila'}»?`)) return;
+    onSet(rows.filter((_, i) => i !== ri));
+    setOpen(o => new Set([...o].filter(i => i !== ri).map(i => (i > ri ? i - 1 : i))));
+  };
+  const empty = v => v === '' || v === null || v === undefined;
+  const chip = { fontSize: '11.5px', color: 'var(--text-3)', background: 'var(--bg-hover)', border: '1px solid var(--border-card)', borderRadius: '999px', padding: '2px 9px', whiteSpace: 'nowrap' };
+
+  // Lo que se ve de una columna de cabecera sin editar: «Nivel 0», «Evocación», «✓ Preparado».
+  const headView = (c, v) => {
+    if (c.type === 'checkbox') return null;
+    if (empty(v)) return null;
+    return <span key={c.id} style={chip}>{c.type === 'number' ? `${c.label} ${v}` : String(v)}</span>;
+  };
+
+  return (
+    <div>
+      <div style={S.label}>{field.label}<Lock field={field} /></div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {rows.length === 0 && (
+          <div style={{ padding: '12px', color: 'var(--text-6)', textAlign: 'center', fontStyle: 'italic', border: '1px dashed var(--border-card)', borderRadius: '10px', fontSize: '13.5px' }}>Vacío</div>
+        )}
+        {rows.map((r, ri) => {
+          const isOpen = open.has(ri);
+          return (
+            <div key={ri} style={{ border: '1px solid var(--border-card)', borderRadius: '10px', background: 'var(--bg-card)', overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', flexWrap: 'wrap' }}>
+                <button type="button" onClick={() => toggle(ri)} aria-expanded={isOpen} aria-label={isOpen ? 'Cerrar' : 'Abrir'}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-4)', cursor: 'pointer', fontSize: '12px', width: 22, height: 22, flexShrink: 0, transform: isOpen ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }}>▶</button>
+                <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                  {canEdit ? (
+                    <input style={{ ...S.input, padding: '5px 8px', fontWeight: 600 }} value={r[title.id] ?? ''} placeholder={title.label}
+                      onChange={e => setCell(ri, title.id, e.target.value)} />
+                  ) : (
+                    <button type="button" onClick={() => toggle(ri)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--text-1)', fontWeight: 600, fontSize: '14.5px', textAlign: 'left' }}>
+                      {r[title.id] || <span style={{ color: 'var(--text-6)' }}>Sin nombre</span>}
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  {head.map(c => (c.type === 'checkbox' ? (
+                    <label key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: r[c.id] ? 'var(--text-2)' : 'var(--text-5)', cursor: canEdit ? 'pointer' : 'default' }}>
+                      <Cell column={c} value={r[c.id]} canEdit={canEdit} onSet={v => setCell(ri, c.id, v)} />{c.label}
+                    </label>
+                  ) : canEdit ? (
+                    <label key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--text-5)' }}>
+                      {c.label}<span style={{ minWidth: c.type === 'number' ? 0 : '120px' }}><Cell column={c} value={r[c.id]} canEdit onSet={v => setCell(ri, c.id, v)} /></span>
+                    </label>
+                  ) : headView(c, r[c.id])))}
+                  {canEditRows && (
+                    <button type="button" onClick={() => removeRow(ri)} title="Quitar"
+                      style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', fontSize: '15px', padding: '0 4px' }}>✕</button>
+                  )}
+                </div>
+              </div>
+              {isOpen && body.length > 0 && (
+                <div style={{ borderTop: '1px solid var(--border-card)', padding: '10px 12px 12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '10px 12px' }}>
+                  {body.map(c => {
+                    const wide = c.type === 'longtext';
+                    const v = r[c.id];
+                    if (c.type === 'checkbox') {
+                      return (
+                        <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '13px', color: v ? 'var(--text-2)' : 'var(--text-5)', alignSelf: 'end', paddingBottom: '6px' }}>
+                          <Cell column={c} value={v} canEdit={canEdit} onSet={x => setCell(ri, c.id, x)} />{c.label}
+                        </label>
+                      );
+                    }
+                    return (
+                      <div key={c.id} style={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
+                        <div style={{ color: 'var(--text-5)', fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: '3px' }}>{c.label}</div>
+                        {canEdit ? (
+                          c.type === 'longtext'
+                            ? <textarea style={{ ...S.input, padding: '7px 9px', minHeight: '110px', resize: 'vertical', lineHeight: 1.55 }} value={v ?? ''} onChange={e => setCell(ri, c.id, e.target.value)} />
+                            : <Cell column={c} value={v} canEdit onSet={x => setCell(ri, c.id, x)} />
+                        ) : (
+                          <div style={{ color: empty(v) ? 'var(--text-6)' : 'var(--text-2)', fontSize: '13.5px', lineHeight: 1.55, whiteSpace: wide ? 'pre-wrap' : 'normal', overflowWrap: 'anywhere' }}>{empty(v) ? '—' : String(v)}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {canEditRows && (
+        <button type="button" onClick={addRow} style={{ marginTop: '8px', background: 'var(--bg-hover)', border: '1px dashed var(--border-input)', color: 'var(--text-3)', borderRadius: '8px', padding: '6px 12px', cursor: 'pointer', fontSize: '12.5px' }}>
+          ＋ Añadir
+        </button>
+      )}
+    </div>
+  );
+}
+
 function TableField({ field, value, canEdit, canEditRows, onSet }) {
+  if (field.layout === 'cards') return <CardsField field={field} value={value} canEdit={canEdit} canEditRows={canEditRows} onSet={onSet} />;
   const rows = Array.isArray(value) ? value : [];
   const cols = field.columns || [];
   const setCell = (ri, cid, v) => onSet(rows.map((r, i) => (i === ri ? { ...r, [cid]: v } : r)));

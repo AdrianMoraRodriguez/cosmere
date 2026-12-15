@@ -752,8 +752,6 @@ const ICON_MAP = {
   asociaciones: AsociationsIcon,
 };
 
-const MAIN_KEYWORDS = ['asociaciones', 'personajes', 'historia', 'potencias', 'caminos', 'información', 'informacion'];
-
 export function getPageMeta(page) {
   const text = (page.title + ' ' + page.slug).toLowerCase();
   let meta = { iconKey: 'page', subtitle: '' };
@@ -770,10 +768,10 @@ export function getPageMeta(page) {
   };
 }
 
+// Toda página índice va en «Páginas índice» salvo que el DM la mande a «Más»
+// (botón de apariencia de la página).
 export function isMainIndexPage(page) {
-  if (page.appearance?.section) return page.appearance.section === 'main';
-  const text = (page.title + ' ' + page.slug).toLowerCase();
-  return MAIN_KEYWORDS.some(kw => text.includes(kw));
+  return page.appearance?.section !== 'more';
 }
 
 // Iconos dibujados que se pueden elegir (nombre → etiqueta).

@@ -47,7 +47,7 @@ export default function IndexAppearanceModal({ open, onClose, ctx, page, onSaved
     setImage(a.icon?.type === 'image' ? a.icon : null);
     setTint(a.icon?.type === 'image' ? a.icon.tint : true);
     setSubtitle(a.subtitle || '');
-    setSection(a.section || '');
+    setSection(a.section === 'more' ? 'more' : '');
   }, [open, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upload = async file => {
@@ -181,8 +181,7 @@ export default function IndexAppearanceModal({ open, onClose, ctx, page, onSaved
               width: '100%', background: 'var(--bg-input)', border: '1px solid var(--border-input)', borderRadius: '8px',
               padding: '9px 10px', color: 'var(--text-1)', fontSize: '14px', fontFamily: 'inherit',
             }}>
-              <option value="">Automático ({isMainIndexPage({ ...page, appearance: null }) ? 'Páginas índice' : 'Más'})</option>
-              <option value="main">Páginas índice</option>
+              <option value="">Páginas índice</option>
               <option value="more">Más</option>
             </select>
           </div>

@@ -734,15 +734,16 @@ function Combat({ ctx }) {
                   <div style={{ position: 'relative' }}>
                     <button type="button" onClick={() => setMenuOpen(o => !o)} aria-label="Más opciones" style={{ background: 'none', border: '1px solid var(--border-input)', borderRadius: '8px', color: 'var(--text-3)', width: 34, height: 32, cursor: 'pointer' }}>⋯</button>
                     {menuOpen && (
-                      <div onMouseLeave={() => setMenuOpen(false)} style={{ position: 'absolute', right: 0, top: 36, zIndex: 130, minWidth: '200px', padding: '6px', borderRadius: '10px', background: 'var(--bg, #0b0a10)', border: '1px solid var(--border)', boxShadow: '0 10px 30px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column' }}>
+                      <div onMouseLeave={() => setMenuOpen(false)} style={{ position: 'absolute', right: 0, top: 36, zIndex: 300, minWidth: '200px', padding: '6px', borderRadius: '10px', background: 'linear-gradient(var(--bg-panel), var(--bg-panel)), #0d0b12', border: '1px solid var(--border)', boxShadow: '0 16px 48px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column' }}>
                         {[
                           ['↺ Reiniciar PV y estados', () => { if (confirm('¿Reiniciar? Todos vuelven a sus PV máximos y sin estados.')) update(l => l.map(c => ({ ...c, hp: c.hpMax, conditions: [] }))); }],
                           ...(combatants.length > alive ? [['Quitar derrotados', () => update(l => l.filter(c => c.hp > 0))]] : []),
                           ['Duplicar combate', () => createEncounter(`${encounter.name} (copia)`, encounter.id)],
                           ['Borrar combate', removeEncounter, true],
-                        ].map(([label, fn, danger]) => (
-                          <button key={label} type="button" onClick={() => { setMenuOpen(false); fn(); }} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', background: 'none', border: 'none', color: danger ? '#fca5a5' : 'var(--text-2)', fontSize: '13.5px', cursor: 'pointer' }}>{label}</button>
-                        ))}
+                        ].map(([label, fn, danger]) => [
+                          danger && <div key={`${label}-sep`} style={{ height: 1, background: 'var(--border)', margin: '4px 6px' }} />,
+                          <button key={label} type="button" onClick={() => { setMenuOpen(false); fn(); }} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', background: 'none', border: 'none', color: danger ? '#fca5a5' : 'var(--text-2)', fontSize: '13.5px', cursor: 'pointer' }}>{label}</button>,
+                        ])}
                       </div>
                     )}
                   </div>

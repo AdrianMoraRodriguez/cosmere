@@ -49,6 +49,12 @@ function TableSettings({ field, onChange }) {
           <select style={{ ...box }} value={c.type} onChange={e => setCols(cols.map((x, i) => (i === ci ? { ...x, type: e.target.value } : x)))}>
             {Object.entries(COLUMN_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
+          {field.layout === 'cards' && ci > 0 && (
+            <label style={{ ...flag, fontSize: '12px' }} title="Se ve sin abrir la tarjeta">
+              <input type="checkbox" checked={Boolean(c.head)} onChange={e => setCols(cols.map((x, i) => (i === ci ? { ...x, head: e.target.checked || undefined } : x)))} />
+              En la cabecera
+            </label>
+          )}
           {c.type === 'select' && (
             <div style={{ flex: '1 1 160px' }}>
               <OptionsInput value={c.options} onChange={o => setCols(cols.map((x, i) => (i === ci ? { ...x, options: o } : x)))} />
@@ -63,8 +69,12 @@ function TableSettings({ field, onChange }) {
         <button type="button" style={iconBtn} onClick={() => {
           const taken = new Set(cols.map(c => c.id));
           setCols([...cols, { id: makeFieldId('columna', taken), label: 'Columna', type: 'text' }]);
-        }}>＋ Columna</button>
+        }} disabled={cols.length >= 16}>＋ Columna</button>
       </div>
+      <label style={flag}>
+        <input type="checkbox" checked={field.layout === 'cards'} onChange={e => onChange({ ...field, layout: e.target.checked ? 'cards' : undefined })} />
+        Cada fila como una tarjeta desplegable (conjuros, rasgos…): la primera columna es el título
+      </label>
       <label style={flag}>
         <input type="checkbox" checked={Boolean(field.fixedRows)} onChange={e => onChange({ ...field, fixedRows: e.target.checked || undefined })} />
         Filas fijas (no se pueden añadir ni quitar, solo rellenar)
